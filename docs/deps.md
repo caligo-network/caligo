@@ -37,231 +37,258 @@
 
 ## Locked crates
 
-Both lock files together, with each version's publication date from the crates.io index, read 2026-12-22. Every version was at least 7 days old and not yanked.
+Both lock files together, with each version's publication date from the crates.io index, read 2026-12-22. Every version was at least 7 days old and not yanked. `Locked` is the day the version went into a lock file and `Yanked` is what the index said that day; whoever changes a lock file looks both up again. `scripts/xc xtask deps-check` reads this table.
 
-| Crate | Version | Published |
-|---|---|---|
-| aead | 0.5.2 | 2023-04-02 |
-| aead | 0.6.1 | 2026-06-17 |
-| aes | 0.8.4 | 2024-02-13 |
-| aes | 0.9.4 | 2026-11-02 |
-| aes-gcm | 0.10.3 | 2023-09-21 |
-| aes-gcm | 0.11.1 | 2026-08-21 |
-| aho-corasick | 1.1.5 | 2026-08-03 |
-| arbitrary | 1.5.0 | 2026-10-06 |
-| arrayvec | 0.7.9 | 2026-11-28 |
-| autocfg | 1.5.2 | 2026-12-14 |
-| bindgen | 0.73.2 | 2026-09-08 |
-| bitflags | 2.13.2 | 2026-09-10 |
-| blake2 | 0.10.6 | 2022-12-16 |
-| block-buffer | 0.10.4 | 2023-03-09 |
-| block-buffer | 0.12.2 | 2026-12-07 |
-| bumpalo | 3.20.4 | 2026-11-13 |
-| bytes | 1.12.2 | 2026-11-17 |
-| cbindgen | 0.29.4 | 2026-06-09 |
-| cc | 1.14.0 | 2026-12-11 |
-| cexpr | 0.6.0 | 2021-10-11 |
-| cfg-if | 1.0.5 | 2026-09-16 |
-| cfg_aliases | 0.2.2 | 2026-07-16 |
-| chacha20 | 0.9.1 | 2023-04-01 |
-| chacha20 | 0.10.2 | 2026-08-27 |
-| chacha20poly1305 | 0.10.1 | 2022-08-10 |
-| chacha20poly1305 | 0.11.0 | 2026-06-28 |
-| cipher | 0.4.4 | 2023-03-09 |
-| cipher | 0.5.2 | 2026-05-19 |
-| clang-sys | 1.9.1 | 2026-07-29 |
-| clatter | 2.3.0 | 2026-08-30 |
-| cmov | 0.5.4 | 2026-05-28 |
-| core-models | 0.0.7 | 2026-07-15 |
-| core_detect | 1.0.0 | 2021-05-09 |
-| cpubits | 0.1.1 | 2026-04-28 |
-| cpufeatures | 0.2.17 | 2025-01-25 |
-| cpufeatures | 0.3.2 | 2026-12-09 |
-| crabgrind | 0.4.0 | 2026-10-01 |
-| crypto-common | 0.1.7 | 2025-11-12 |
-| crypto-common | 0.2.2 | 2026-05-19 |
-| csbindgen | 1.9.8 | 2026-05-20 |
-| ctr | 0.9.2 | 2022-09-30 |
-| ctr | 0.10.1 | 2026-05-20 |
-| ctutils | 0.4.9 | 2026-12-06 |
-| curve25519-dalek | 4.1.3 | 2024-06-18 |
-| curve25519-dalek | 5.1.0 | 2026-11-29 |
-| curve25519-dalek-derive | 0.1.1 | 2023-10-31 |
-| digest | 0.10.7 | 2023-05-19 |
-| digest | 0.11.3 | 2026-05-03 |
-| displaydoc | 0.2.7 | 2026-07-28 |
-| ed25519 | 3.0.0 | 2026-05-03 |
-| ed25519-dalek | 3.0.0 | 2026-07-06 |
-| equivalent | 1.0.3 | 2026-10-13 |
-| errno | 0.3.15 | 2026-11-12 |
-| fastrand | 2.5.0 | 2026-07-19 |
-| fiat-crypto | 0.2.9 | 2024-05-12 |
-| fiat-crypto | 0.3.0 | 2025-06-04 |
-| find-msvc-tools | 0.1.18 | 2026-12-11 |
-| futures-core | 0.3.34 | 2026-08-11 |
-| futures-task | 0.3.34 | 2026-08-11 |
-| futures-util | 0.3.34 | 2026-08-11 |
-| generator | 0.8.15 | 2026-12-15 |
-| generic-array | 0.14.7 | 2023-03-28 |
-| getrandom | 0.2.17 | 2026-01-11 |
-| getrandom | 0.3.4 | 2025-10-14 |
-| getrandom | 0.4.4 | 2026-12-07 |
-| ghash | 0.5.1 | 2024-03-03 |
-| ghash | 0.6.0 | 2026-02-28 |
-| glob | 0.3.4 | 2026-07-21 |
-| hashbrown | 0.17.2 | 2026-11-22 |
-| hax-lib | 0.3.7 | 2026-05-20 |
-| hax-lib | 0.4.2 | 2026-10-01 |
-| hax-lib-macros | 0.3.7 | 2026-05-20 |
-| hax-lib-macros | 0.4.2 | 2026-10-01 |
-| hax-lib-macros-types | 0.3.7 | 2026-05-20 |
-| hax-lib-macros-types | 0.4.2 | 2026-10-01 |
-| heck | 0.5.0 | 2024-03-12 |
-| hkdf | 0.13.0 | 2026-03-30 |
-| hmac | 0.13.0 | 2026-03-29 |
-| hybrid-array | 0.2.3 | 2024-12-07 |
-| hybrid-array | 0.4.16 | 2026-12-09 |
-| indexmap | 2.15.0 | 2026-12-12 |
-| inout | 0.1.4 | 2025-02-21 |
-| inout | 0.2.6 | 2026-11-07 |
-| itoa | 1.0.19 | 2026-11-09 |
-| jobserver | 0.1.35 | 2026-07-06 |
-| js-sys | 0.3.107 | 2026-10-30 |
-| keccak | 0.1.6 | 2026-02-13 |
-| kem | 0.3.0-pre.0 | 2024-04-17 |
-| lazy_static | 1.5.1 | 2026-10-01 |
-| libc | 0.2.191 | 2026-10-16 |
-| libcrux-intrinsics | 0.0.11 | 2026-12-09 |
-| libcrux-macros | 0.0.5 | 2026-12-09 |
-| libcrux-ml-dsa | 0.0.13 | 2026-12-09 |
-| libcrux-ml-kem | 0.0.13 | 2026-12-09 |
-| libcrux-platform | 0.0.5 | 2026-12-09 |
-| libcrux-secrets | 0.0.9 | 2026-12-09 |
-| libcrux-sha3 | 0.0.13 | 2026-12-09 |
-| libcrux-traits | 0.0.11 | 2026-12-09 |
-| libfuzzer-sys | 0.4.13 | 2026-06-04 |
-| libloading | 0.8.9 | 2025-09-21 |
-| linux-raw-sys | 0.12.1 | 2025-12-23 |
-| log | 0.4.35 | 2026-10-30 |
-| loom | 0.7.3 | 2026-11-08 |
-| lru-slab | 0.1.3 | 2026-09-13 |
-| matchers | 0.2.0 | 2024-07-01 |
-| memchr | 2.8.4 | 2026-12-06 |
-| minimal-lexical | 0.2.1 | 2021-10-04 |
-| ml-kem | 0.2.3 | 2026-02-17 |
-| nom | 7.1.3 | 2023-01-15 |
-| nu-ansi-term | 0.50.3 | 2025-10-10 |
-| num-bigint | 0.4.8 | 2026-07-05 |
-| num-integer | 0.1.47 | 2026-08-12 |
-| num-traits | 0.2.19 | 2024-05-03 |
-| once_cell | 1.21.4 | 2026-03-12 |
-| opaque-debug | 0.3.1 | 2024-03-01 |
-| pastey | 0.2.3 | 2026-05-20 |
-| pin-project-lite | 0.2.19 | 2026-12-02 |
-| pkg-config | 0.3.34 | 2026-08-14 |
-| poly1305 | 0.8.0 | 2022-07-31 |
-| poly1305 | 0.9.1 | 2026-07-08 |
-| polyval | 0.6.2 | 2024-03-03 |
-| polyval | 0.7.3 | 2026-07-17 |
-| prettyplease | 0.3.0 | 2026-07-18 |
-| proc-macro-error-attr2 | 2.0.0 | 2024-09-05 |
-| proc-macro-error2 | 2.0.1 | 2024-09-06 |
-| proc-macro2 | 1.0.107 | 2026-07-19 |
-| proptest | 1.12.0 | 2026-10-10 |
-| quinn-proto | 0.11.19 | 2026-09-30 |
-| quinn-udp | 0.6.3 | 2026-09-30 |
-| quote | 1.0.47 | 2026-07-19 |
-| r-efi | 5.3.0 | 2025-06-17 |
-| r-efi | 7.2.0 | 2026-11-13 |
-| rand | 0.10.5 | 2026-12-09 |
-| rand_core | 0.6.4 | 2022-09-15 |
-| rand_core | 0.10.1 | 2026-04-13 |
-| rand_pcg | 0.10.3 | 2026-11-18 |
-| rand_xorshift | 0.5.0 | 2026-02-02 |
-| regex | 1.13.2 | 2026-11-18 |
-| regex-automata | 0.4.19 | 2026-11-18 |
-| regex-syntax | 0.8.12 | 2026-11-18 |
-| ring | 0.17.14 | 2025-03-11 |
-| rustc-hash | 2.1.5 | 2026-12-15 |
-| rustc_version | 0.4.1 | 2024-08-28 |
-| rustix | 1.1.6 | 2026-10-27 |
-| rustls | 0.23.49 | 2026-12-11 |
-| rustls-pki-types | 1.16.0 | 2026-11-10 |
-| rustls-webpki | 0.103.17 | 2026-11-12 |
-| rustversion | 1.0.23 | 2026-07-07 |
-| scoped-tls | 1.0.1 | 2022-10-31 |
-| semver | 1.0.28 | 2026-04-04 |
-| serde | 1.0.230 | 2026-12-08 |
-| serde_core | 1.0.230 | 2026-12-08 |
-| serde_derive | 1.0.230 | 2026-12-08 |
-| serde_json | 1.0.157 | 2026-12-07 |
-| serde_spanned | 1.1.3 | 2026-11-06 |
-| sha2 | 0.10.9 | 2025-04-30 |
-| sha2 | 0.11.3 | 2026-11-30 |
-| sha3 | 0.10.9 | 2026-04-19 |
-| sharded-slab | 0.1.7 | 2023-10-04 |
-| shlex | 2.0.1 | 2026-05-17 |
-| signature | 3.0.0 | 2026-05-02 |
-| slab | 0.4.12 | 2026-01-31 |
-| smallvec | 1.16.6 | 2026-11-18 |
-| socket2 | 0.6.7 | 2026-12-11 |
-| subtle | 2.6.1 | 2024-06-24 |
-| syn | 1.0.109 | 2023-02-24 |
-| syn | 2.0.119 | 2026-07-15 |
-| syn | 3.0.10 | 2026-11-09 |
-| tempfile | 3.27.0 | 2026-03-11 |
-| thiserror | 2.0.21 | 2026-09-23 |
-| thiserror-impl | 2.0.21 | 2026-09-23 |
-| thiserror-impl-no-std | 2.0.2 | 2022-05-27 |
-| thiserror-no-std | 2.0.2 | 2022-05-27 |
-| thread_local | 1.1.10 | 2026-07-10 |
-| tinyvec | 1.13.3 | 2026-09-13 |
-| toml | 0.9.12+spec-1.1.0 | 2026-02-10 |
-| toml | 1.2.3+spec-1.1.0 | 2026-11-25 |
-| toml_datetime | 0.7.5+spec-1.1.0 | 2025-12-18 |
-| toml_datetime | 1.1.3+spec-1.1.0 | 2026-11-06 |
-| toml_parser | 1.1.7+spec-1.1.0 | 2026-11-25 |
-| toml_writer | 1.2.0+spec-1.1.0 | 2026-11-04 |
-| tracing | 0.1.45 | 2026-12-14 |
-| tracing-core | 0.1.37 | 2026-12-11 |
-| tracing-log | 0.2.0 | 2023-10-25 |
-| tracing-subscriber | 0.3.24 | 2026-12-14 |
-| typenum | 1.20.1 | 2026-05-29 |
-| unarray | 0.1.4 | 2022-11-30 |
-| unicode-ident | 1.0.27 | 2026-10-12 |
-| universal-hash | 0.5.1 | 2023-05-19 |
-| universal-hash | 0.6.1 | 2026-02-27 |
-| untrusted | 0.9.0 | 2021-07-13 |
-| uuid | 1.29.3 | 2026-11-17 |
-| valuable | 0.1.1 | 2025-01-17 |
-| version_check | 0.9.5 | 2024-07-25 |
-| wasi | 0.11.1+wasi-snapshot-preview1 | 2025-06-10 |
-| wasip2 | 1.0.4+wasi-0.2.12 | 2026-06-12 |
-| wasm-bindgen | 0.2.130 | 2026-10-30 |
-| wasm-bindgen-macro | 0.2.130 | 2026-10-30 |
-| wasm-bindgen-macro-support | 0.2.130 | 2026-10-30 |
-| wasm-bindgen-shared | 0.2.130 | 2026-10-30 |
-| web-time | 1.1.0 | 2024-03-01 |
-| windows-link | 0.2.1 | 2025-10-06 |
-| windows-link | 0.101.0 | 2026-11-30 |
-| windows-sys | 0.52.0 | 2023-11-15 |
-| windows-sys | 0.61.2 | 2025-10-06 |
-| windows-targets | 0.52.6 | 2024-07-03 |
-| windows_aarch64_gnullvm | 0.52.6 | 2024-07-03 |
-| windows_aarch64_msvc | 0.52.6 | 2024-07-03 |
-| windows_i686_gnu | 0.52.6 | 2024-07-03 |
-| windows_i686_gnullvm | 0.52.6 | 2024-07-03 |
-| windows_i686_msvc | 0.52.6 | 2024-07-03 |
-| windows_x86_64_gnu | 0.52.6 | 2024-07-03 |
-| windows_x86_64_gnullvm | 0.52.6 | 2024-07-03 |
-| windows_x86_64_msvc | 0.52.6 | 2024-07-03 |
-| winnow | 0.7.15 | 2026-03-05 |
-| winnow | 1.0.5 | 2026-11-05 |
-| wit-bindgen | 0.57.1 | 2026-04-17 |
-| x25519-dalek | 2.0.1 | 2024-02-07 |
-| zeroize | 1.9.2 | 2026-11-17 |
-| zeroize_derive | 1.5.0 | 2026-06-12 |
-| zmij | 1.0.23 | 2026-07-13 |
+| Crate | Version | Published | Locked | Yanked |
+|---|---|---|---|---|
+| aead | 0.5.2 | 2023-04-02 | 2026-12-22 | no |
+| aead | 0.6.1 | 2026-06-17 | 2026-12-22 | no |
+| aes | 0.8.4 | 2024-02-13 | 2026-12-22 | no |
+| aes | 0.9.4 | 2026-11-02 | 2026-12-22 | no |
+| aes-gcm | 0.10.3 | 2023-09-21 | 2026-12-22 | no |
+| aes-gcm | 0.11.1 | 2026-08-21 | 2026-12-22 | no |
+| aho-corasick | 1.1.5 | 2026-08-03 | 2026-12-22 | no |
+| arbitrary | 1.5.0 | 2026-10-06 | 2026-12-22 | no |
+| arrayvec | 0.7.9 | 2026-11-28 | 2026-12-22 | no |
+| autocfg | 1.5.2 | 2026-12-14 | 2026-12-22 | no |
+| bindgen | 0.73.2 | 2026-09-08 | 2026-12-22 | no |
+| bitflags | 2.13.2 | 2026-09-10 | 2026-12-22 | no |
+| blake2 | 0.10.6 | 2022-12-16 | 2026-12-22 | no |
+| block-buffer | 0.10.4 | 2023-03-09 | 2026-12-22 | no |
+| block-buffer | 0.12.2 | 2026-12-07 | 2026-12-22 | no |
+| bumpalo | 3.20.4 | 2026-11-13 | 2026-12-22 | no |
+| bytes | 1.12.2 | 2026-11-17 | 2026-12-22 | no |
+| cbindgen | 0.29.4 | 2026-06-09 | 2026-12-22 | no |
+| cc | 1.14.0 | 2026-12-11 | 2026-12-22 | no |
+| cexpr | 0.6.0 | 2021-10-11 | 2026-12-22 | no |
+| cfg-if | 1.0.5 | 2026-09-16 | 2026-12-22 | no |
+| cfg_aliases | 0.2.2 | 2026-07-16 | 2026-12-22 | no |
+| chacha20 | 0.9.1 | 2023-04-01 | 2026-12-22 | no |
+| chacha20 | 0.10.2 | 2026-08-27 | 2026-12-22 | no |
+| chacha20poly1305 | 0.10.1 | 2022-08-10 | 2026-12-22 | no |
+| chacha20poly1305 | 0.11.0 | 2026-06-28 | 2026-12-22 | no |
+| cipher | 0.4.4 | 2023-03-09 | 2026-12-22 | no |
+| cipher | 0.5.2 | 2026-05-19 | 2026-12-22 | no |
+| clang-sys | 1.9.1 | 2026-07-29 | 2026-12-22 | no |
+| clatter | 2.3.0 | 2026-08-30 | 2026-12-22 | no |
+| cmov | 0.5.4 | 2026-05-28 | 2026-12-22 | no |
+| core-models | 0.0.7 | 2026-07-15 | 2026-12-22 | no |
+| core_detect | 1.0.0 | 2021-05-09 | 2026-12-22 | no |
+| cpubits | 0.1.1 | 2026-04-28 | 2026-12-22 | no |
+| cpufeatures | 0.2.17 | 2025-01-25 | 2026-12-22 | no |
+| cpufeatures | 0.3.2 | 2026-12-09 | 2026-12-22 | no |
+| crabgrind | 0.4.0 | 2026-10-01 | 2026-12-22 | no |
+| crypto-common | 0.1.7 | 2025-11-12 | 2026-12-22 | no |
+| crypto-common | 0.2.2 | 2026-05-19 | 2026-12-22 | no |
+| csbindgen | 1.9.8 | 2026-05-20 | 2026-12-22 | no |
+| ctr | 0.9.2 | 2022-09-30 | 2026-12-22 | no |
+| ctr | 0.10.1 | 2026-05-20 | 2026-12-22 | no |
+| ctutils | 0.4.9 | 2026-12-06 | 2026-12-22 | no |
+| curve25519-dalek | 4.1.3 | 2024-06-18 | 2026-12-22 | no |
+| curve25519-dalek | 5.1.0 | 2026-11-29 | 2026-12-22 | no |
+| curve25519-dalek-derive | 0.1.1 | 2023-10-31 | 2026-12-22 | no |
+| digest | 0.10.7 | 2023-05-19 | 2026-12-22 | no |
+| digest | 0.11.3 | 2026-05-03 | 2026-12-22 | no |
+| displaydoc | 0.2.7 | 2026-07-28 | 2026-12-22 | no |
+| ed25519 | 3.0.0 | 2026-05-03 | 2026-12-22 | no |
+| ed25519-dalek | 3.0.0 | 2026-07-06 | 2026-12-22 | no |
+| equivalent | 1.0.3 | 2026-10-13 | 2026-12-22 | no |
+| errno | 0.3.15 | 2026-11-12 | 2026-12-22 | no |
+| fastrand | 2.5.0 | 2026-07-19 | 2026-12-22 | no |
+| fiat-crypto | 0.2.9 | 2024-05-12 | 2026-12-22 | no |
+| fiat-crypto | 0.3.0 | 2025-06-04 | 2026-12-22 | no |
+| find-msvc-tools | 0.1.18 | 2026-12-11 | 2026-12-22 | no |
+| futures-core | 0.3.34 | 2026-08-11 | 2026-12-22 | no |
+| futures-task | 0.3.34 | 2026-08-11 | 2026-12-22 | no |
+| futures-util | 0.3.34 | 2026-08-11 | 2026-12-22 | no |
+| generator | 0.8.15 | 2026-12-15 | 2026-12-22 | no |
+| generic-array | 0.14.7 | 2023-03-28 | 2026-12-22 | no |
+| getrandom | 0.2.17 | 2026-01-11 | 2026-12-22 | no |
+| getrandom | 0.3.4 | 2025-10-14 | 2026-12-22 | no |
+| getrandom | 0.4.4 | 2026-12-07 | 2026-12-22 | no |
+| ghash | 0.5.1 | 2024-03-03 | 2026-12-22 | no |
+| ghash | 0.6.0 | 2026-02-28 | 2026-12-22 | no |
+| glob | 0.3.4 | 2026-07-21 | 2026-12-22 | no |
+| hashbrown | 0.17.2 | 2026-11-22 | 2026-12-22 | no |
+| hax-lib | 0.3.7 | 2026-05-20 | 2026-12-22 | no |
+| hax-lib | 0.4.2 | 2026-10-01 | 2026-12-22 | no |
+| hax-lib-macros | 0.3.7 | 2026-05-20 | 2026-12-22 | no |
+| hax-lib-macros | 0.4.2 | 2026-10-01 | 2026-12-22 | no |
+| hax-lib-macros-types | 0.3.7 | 2026-05-20 | 2026-12-22 | no |
+| hax-lib-macros-types | 0.4.2 | 2026-10-01 | 2026-12-22 | no |
+| heck | 0.5.0 | 2024-03-12 | 2026-12-22 | no |
+| hkdf | 0.13.0 | 2026-03-30 | 2026-12-22 | no |
+| hmac | 0.13.0 | 2026-03-29 | 2026-12-22 | no |
+| hybrid-array | 0.2.3 | 2024-12-07 | 2026-12-22 | no |
+| hybrid-array | 0.4.16 | 2026-12-09 | 2026-12-22 | no |
+| indexmap | 2.15.0 | 2026-12-12 | 2026-12-22 | no |
+| inout | 0.1.4 | 2025-02-21 | 2026-12-22 | no |
+| inout | 0.2.6 | 2026-11-07 | 2026-12-22 | no |
+| itoa | 1.0.19 | 2026-11-09 | 2026-12-22 | no |
+| jobserver | 0.1.35 | 2026-07-06 | 2026-12-22 | no |
+| js-sys | 0.3.107 | 2026-10-30 | 2026-12-22 | no |
+| keccak | 0.1.6 | 2026-02-13 | 2026-12-22 | no |
+| kem | 0.3.0-pre.0 | 2024-04-17 | 2026-12-22 | no |
+| lazy_static | 1.5.1 | 2026-10-01 | 2026-12-22 | no |
+| libc | 0.2.191 | 2026-10-16 | 2026-12-22 | no |
+| libcrux-intrinsics | 0.0.11 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-macros | 0.0.5 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-ml-dsa | 0.0.13 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-ml-kem | 0.0.13 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-platform | 0.0.5 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-secrets | 0.0.9 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-sha3 | 0.0.13 | 2026-12-09 | 2026-12-22 | no |
+| libcrux-traits | 0.0.11 | 2026-12-09 | 2026-12-22 | no |
+| libfuzzer-sys | 0.4.13 | 2026-06-04 | 2026-12-22 | no |
+| libloading | 0.8.9 | 2025-09-21 | 2026-12-22 | no |
+| linux-raw-sys | 0.12.1 | 2025-12-23 | 2026-12-22 | no |
+| log | 0.4.35 | 2026-10-30 | 2026-12-22 | no |
+| loom | 0.7.3 | 2026-11-08 | 2026-12-22 | no |
+| lru-slab | 0.1.3 | 2026-09-13 | 2026-12-22 | no |
+| matchers | 0.2.0 | 2024-07-01 | 2026-12-22 | no |
+| memchr | 2.8.4 | 2026-12-06 | 2026-12-22 | no |
+| minimal-lexical | 0.2.1 | 2021-10-04 | 2026-12-22 | no |
+| ml-kem | 0.2.3 | 2026-02-17 | 2026-12-22 | no |
+| nom | 7.1.3 | 2023-01-15 | 2026-12-22 | no |
+| nu-ansi-term | 0.50.3 | 2025-10-10 | 2026-12-22 | no |
+| num-bigint | 0.4.8 | 2026-07-05 | 2026-12-22 | no |
+| num-integer | 0.1.47 | 2026-08-12 | 2026-12-22 | no |
+| num-traits | 0.2.19 | 2024-05-03 | 2026-12-22 | no |
+| once_cell | 1.21.4 | 2026-03-12 | 2026-12-22 | no |
+| opaque-debug | 0.3.1 | 2024-03-01 | 2026-12-22 | no |
+| pastey | 0.2.3 | 2026-05-20 | 2026-12-22 | no |
+| pin-project-lite | 0.2.19 | 2026-12-02 | 2026-12-22 | no |
+| pkg-config | 0.3.34 | 2026-08-14 | 2026-12-22 | no |
+| poly1305 | 0.8.0 | 2022-07-31 | 2026-12-22 | no |
+| poly1305 | 0.9.1 | 2026-07-08 | 2026-12-22 | no |
+| polyval | 0.6.2 | 2024-03-03 | 2026-12-22 | no |
+| polyval | 0.7.3 | 2026-07-17 | 2026-12-22 | no |
+| prettyplease | 0.3.0 | 2026-07-18 | 2026-12-22 | no |
+| proc-macro-error-attr2 | 2.0.0 | 2024-09-05 | 2026-12-22 | no |
+| proc-macro-error2 | 2.0.1 | 2024-09-06 | 2026-12-22 | no |
+| proc-macro2 | 1.0.107 | 2026-07-19 | 2026-12-22 | no |
+| proptest | 1.12.0 | 2026-10-10 | 2026-12-22 | no |
+| quinn-proto | 0.11.19 | 2026-09-30 | 2026-12-22 | no |
+| quinn-udp | 0.6.3 | 2026-09-30 | 2026-12-22 | no |
+| quote | 1.0.47 | 2026-07-19 | 2026-12-22 | no |
+| r-efi | 5.3.0 | 2025-06-17 | 2026-12-22 | no |
+| r-efi | 7.2.0 | 2026-11-13 | 2026-12-22 | no |
+| rand | 0.10.5 | 2026-12-09 | 2026-12-22 | no |
+| rand_core | 0.6.4 | 2022-09-15 | 2026-12-22 | no |
+| rand_core | 0.10.1 | 2026-04-13 | 2026-12-22 | no |
+| rand_pcg | 0.10.3 | 2026-11-18 | 2026-12-22 | no |
+| rand_xorshift | 0.5.0 | 2026-02-02 | 2026-12-22 | no |
+| regex | 1.13.2 | 2026-11-18 | 2026-12-22 | no |
+| regex-automata | 0.4.19 | 2026-11-18 | 2026-12-22 | no |
+| regex-syntax | 0.8.12 | 2026-11-18 | 2026-12-22 | no |
+| ring | 0.17.14 | 2025-03-11 | 2026-12-22 | no |
+| rustc-hash | 2.1.5 | 2026-12-15 | 2026-12-22 | no |
+| rustc_version | 0.4.1 | 2024-08-28 | 2026-12-22 | no |
+| rustix | 1.1.6 | 2026-10-27 | 2026-12-22 | no |
+| rustls | 0.23.49 | 2026-12-11 | 2026-12-22 | no |
+| rustls-pki-types | 1.16.0 | 2026-11-10 | 2026-12-22 | no |
+| rustls-webpki | 0.103.17 | 2026-11-12 | 2026-12-22 | no |
+| rustversion | 1.0.23 | 2026-07-07 | 2026-12-22 | no |
+| scoped-tls | 1.0.1 | 2022-10-31 | 2026-12-22 | no |
+| semver | 1.0.28 | 2026-04-04 | 2026-12-22 | no |
+| serde | 1.0.230 | 2026-12-08 | 2026-12-22 | no |
+| serde_core | 1.0.230 | 2026-12-08 | 2026-12-22 | no |
+| serde_derive | 1.0.230 | 2026-12-08 | 2026-12-22 | no |
+| serde_json | 1.0.157 | 2026-12-07 | 2026-12-22 | no |
+| serde_spanned | 1.1.3 | 2026-11-06 | 2026-12-22 | no |
+| sha2 | 0.10.9 | 2025-04-30 | 2026-12-22 | no |
+| sha2 | 0.11.3 | 2026-11-30 | 2026-12-22 | no |
+| sha3 | 0.10.9 | 2026-04-19 | 2026-12-22 | no |
+| sharded-slab | 0.1.7 | 2023-10-04 | 2026-12-22 | no |
+| shlex | 2.0.1 | 2026-05-17 | 2026-12-22 | no |
+| signature | 3.0.0 | 2026-05-02 | 2026-12-22 | no |
+| slab | 0.4.12 | 2026-01-31 | 2026-12-22 | no |
+| smallvec | 1.16.6 | 2026-11-18 | 2026-12-22 | no |
+| socket2 | 0.6.7 | 2026-12-11 | 2026-12-22 | no |
+| subtle | 2.6.1 | 2024-06-24 | 2026-12-22 | no |
+| syn | 1.0.109 | 2023-02-24 | 2026-12-22 | no |
+| syn | 2.0.119 | 2026-07-15 | 2026-12-22 | no |
+| syn | 3.0.10 | 2026-11-09 | 2026-12-22 | no |
+| tempfile | 3.27.0 | 2026-03-11 | 2026-12-22 | no |
+| thiserror | 2.0.21 | 2026-09-23 | 2026-12-22 | no |
+| thiserror-impl | 2.0.21 | 2026-09-23 | 2026-12-22 | no |
+| thiserror-impl-no-std | 2.0.2 | 2022-05-27 | 2026-12-22 | no |
+| thiserror-no-std | 2.0.2 | 2022-05-27 | 2026-12-22 | no |
+| thread_local | 1.1.10 | 2026-07-10 | 2026-12-22 | no |
+| tinyvec | 1.13.3 | 2026-09-13 | 2026-12-22 | no |
+| toml | 0.9.12+spec-1.1.0 | 2026-02-10 | 2026-12-22 | no |
+| toml | 1.2.3+spec-1.1.0 | 2026-11-25 | 2026-12-22 | no |
+| toml_datetime | 0.7.5+spec-1.1.0 | 2025-12-18 | 2026-12-22 | no |
+| toml_datetime | 1.1.3+spec-1.1.0 | 2026-11-06 | 2026-12-22 | no |
+| toml_parser | 1.1.7+spec-1.1.0 | 2026-11-25 | 2026-12-22 | no |
+| toml_writer | 1.2.0+spec-1.1.0 | 2026-11-04 | 2026-12-22 | no |
+| tracing | 0.1.45 | 2026-12-14 | 2026-12-22 | no |
+| tracing-core | 0.1.37 | 2026-12-11 | 2026-12-22 | no |
+| tracing-log | 0.2.0 | 2023-10-25 | 2026-12-22 | no |
+| tracing-subscriber | 0.3.24 | 2026-12-14 | 2026-12-22 | no |
+| typenum | 1.20.1 | 2026-05-29 | 2026-12-22 | no |
+| unarray | 0.1.4 | 2022-11-30 | 2026-12-22 | no |
+| unicode-ident | 1.0.27 | 2026-10-12 | 2026-12-22 | no |
+| universal-hash | 0.5.1 | 2023-05-19 | 2026-12-22 | no |
+| universal-hash | 0.6.1 | 2026-02-27 | 2026-12-22 | no |
+| untrusted | 0.9.0 | 2021-07-13 | 2026-12-22 | no |
+| uuid | 1.29.3 | 2026-11-17 | 2026-12-22 | no |
+| valuable | 0.1.1 | 2025-01-17 | 2026-12-22 | no |
+| version_check | 0.9.5 | 2024-07-25 | 2026-12-22 | no |
+| wasi | 0.11.1+wasi-snapshot-preview1 | 2025-06-10 | 2026-12-22 | no |
+| wasip2 | 1.0.4+wasi-0.2.12 | 2026-06-12 | 2026-12-22 | no |
+| wasm-bindgen | 0.2.130 | 2026-10-30 | 2026-12-22 | no |
+| wasm-bindgen-macro | 0.2.130 | 2026-10-30 | 2026-12-22 | no |
+| wasm-bindgen-macro-support | 0.2.130 | 2026-10-30 | 2026-12-22 | no |
+| wasm-bindgen-shared | 0.2.130 | 2026-10-30 | 2026-12-22 | no |
+| web-time | 1.1.0 | 2024-03-01 | 2026-12-22 | no |
+| windows-link | 0.2.1 | 2025-10-06 | 2026-12-22 | no |
+| windows-link | 0.101.0 | 2026-11-30 | 2026-12-22 | no |
+| windows-sys | 0.52.0 | 2023-11-15 | 2026-12-22 | no |
+| windows-sys | 0.61.2 | 2025-10-06 | 2026-12-22 | no |
+| windows-targets | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_aarch64_gnullvm | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_aarch64_msvc | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_i686_gnu | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_i686_gnullvm | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_i686_msvc | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_x86_64_gnu | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_x86_64_gnullvm | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| windows_x86_64_msvc | 0.52.6 | 2024-07-03 | 2026-12-22 | no |
+| winnow | 0.7.15 | 2026-03-05 | 2026-12-22 | no |
+| winnow | 1.0.5 | 2026-11-05 | 2026-12-22 | no |
+| wit-bindgen | 0.57.1 | 2026-04-17 | 2026-12-22 | no |
+| x25519-dalek | 2.0.1 | 2024-02-07 | 2026-12-22 | no |
+| zeroize | 1.9.2 | 2026-11-17 | 2026-12-22 | no |
+| zeroize_derive | 1.5.0 | 2026-06-12 | 2026-12-22 | no |
+| zmij | 1.0.23 | 2026-07-13 | 2026-12-22 | no |
+
+## Hazmat features
+
+Crates that are built with a feature named `hazmat`. None of our manifests may ask for one; a row says which crate does and why that is acceptable.
+
+| Crate | Version | Enabled by | Reason |
+|---|---|---|---|
+| polyval | 0.7.3 | ghash 0.6.0 | ghash, which aes-gcm uses for its tag, needs the raw POLYVAL field type; Caligo never calls that interface |
+
+## Policy exceptions
+
+Every entry of `[licenses].exceptions` and `[advisories].ignore` in `deny.toml` has one row. `deps-check` fails on the day after the expiry date. `never` is allowed for the licence of our own crates only.
+
+| Kind | Subject | Expires | Reason |
+|---|---|---|---|
+| advisory | RUSTSEC-2026-0620 | 2027-03-31 | It concerns the AVX-512 backend of curve25519-dalek before 5.1.0. Version 4.1.3 is locked only through clatter, a test oracle that never ships |
+| licence | cbindgen@0.29.4 | 2027-06-30 | MPL-2.0 build tool that writes caligo.h; no product links it |
+| licence | libfuzzer-sys | 2027-06-30 | NCSA fuzzing runtime, fuzz workspace only |
+| licence | caligo-admit | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-daemon | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-dirauth | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-perf | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-relay | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-sim | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-trace | never | Our own GPL-3.0-or-later crate |
+| licence | caligo-fuzz | never | Our own GPL-3.0-or-later crate |
+| licence | xtask | never | Our own GPL-3.0-or-later crate |
 
 ## Toolchain components
 

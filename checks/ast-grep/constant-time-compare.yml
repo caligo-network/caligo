@@ -1,0 +1,12 @@
+id: constant-time-compare
+language: rust
+severity: error
+message: a MAC, key or secret is compared with an operator that can stop early
+note: compare with subtle::ConstantTimeEq, through caligo-crypto
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^(==|!=)$' }
+    - any:
+        - has: { field: left, regex: '(?i)(^|[._&*])(([a-z0-9]+_)*(mac|hmac|auth_tag|secret|psk|cookie|session_key|shared_key|secret_key|signing_key)|(computed_|expected_|received_)tag)(\(\)|\[\.\.\]|\.as_(ref|slice|bytes)\(\)|\.to_bytes\(\))*$' }
+        - has: { field: right, regex: '(?i)(^|[._&*])(([a-z0-9]+_)*(mac|hmac|auth_tag|secret|psk|cookie|session_key|shared_key|secret_key|signing_key)|(computed_|expected_|received_)tag)(\(\)|\[\.\.\]|\.as_(ref|slice|bytes)\(\)|\.to_bytes\(\))*$' }

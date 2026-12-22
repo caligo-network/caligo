@@ -1,0 +1,10 @@
+id: no-raw-identifier-in-log
+language: rust
+severity: error
+message: a log call unwraps an identifier to raw text or bytes
+note: log the redacting identifier type of caligo-wire itself, which prints [scrubbed]
+rule:
+  kind: macro_invocation
+  all:
+    - has: { field: macro, regex: '^((tracing|log|std)::)?(trace|debug|info|warn|error|event|span|trace_span|debug_span|info_span|warn_span|error_span|print|println|eprint|eprintln)$' }
+    - has: { kind: token_tree, regex: '(?i)\b([a-z0-9]+_)*(session|relay|peer|hub|cookie|pseudonym|fingerprint|onion|link_code|ticket)(_id)?\s*\.\s*(as_str|as_bytes|as_ref|to_hex|to_string|to_bytes|into_inner|expose[a-z_]*)\b' }

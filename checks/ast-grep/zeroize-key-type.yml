@@ -1,0 +1,12 @@
+id: zeroize-key-type
+language: rust
+severity: error
+message: a type that holds a key does not wipe it from memory
+note: wrap the field in zeroize::Zeroizing, or implement ZeroizeOnDrop for the type
+rule:
+  kind: struct_item
+  all:
+    - has: { field: name, pattern: $NAME, regex: '(Secret|Secrets|SecretKey|PrivateKey|SigningKey|SessionKey|SharedKey|SharedSecret|KeyMaterial|Psk|Seed)$' }
+    - has: { field: body, any: [ { kind: ordered_field_declaration_list }, { kind: field_declaration_list } ] }
+    - not: { has: { stopBy: end, kind: type_identifier, regex: '^(Zeroizing|PhantomData)$' } }
+    - not: { inside: { stopBy: end, has: { kind: impl_item, all: [ { has: { field: trait, regex: 'ZeroizeOnDrop$' } }, { has: { field: type, pattern: $NAME } } ] } } }

@@ -1,0 +1,37 @@
+{
+  "PostToolUse": [
+    {
+      "matcher": "Edit|Write",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "test -f \"$CLAUDE_PROJECT_DIR/.claude/checker-live\" || exit 0; p=\"$(cat)\"; d=\"$(printf '%s' \"$p\" | jq -er .cwd)\" && cd \"$d\" && t=\"$(git rev-parse --show-toplevel)\" && cd \"$t\" || { echo 'check-edit: cannot enter the agent checkout' >&2; exit 2; }; printf '%s' \"$p\" | \"$CLAUDE_PROJECT_DIR/scripts/xc\" xtask check-edit --hook || exit 2",
+          "timeout": 180,
+          "onFailure": "block"
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "test -f \"$CLAUDE_PROJECT_DIR/.claude/checker-live\" || exit 0; p=\"$(cat)\"; d=\"$(printf '%s' \"$p\" | jq -er .cwd)\" && cd \"$d\" && t=\"$(git rev-parse --show-toplevel)\" && cd \"$t\" || { echo 'check-edit: cannot enter the agent checkout' >&2; exit 2; }; s=\"$(git status --porcelain)\" && c=\"$(git rev-list -n 1 main..HEAD)\" || { echo 'check-edit: cannot compare the checkout with main' >&2; exit 2; }; test -n \"$s$c\" || exit 0; printf '%s' \"$p\" | \"$CLAUDE_PROJECT_DIR/scripts/xc\" xtask check-edit --hook --wait || exit 2",
+          "timeout": 600
+        }
+      ]
+    }
+  ],
+  "SubagentStop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "test -f \"$CLAUDE_PROJECT_DIR/.claude/checker-live\" || exit 0; p=\"$(cat)\"; d=\"$(printf '%s' \"$p\" | jq -er .cwd)\" && cd \"$d\" && t=\"$(git rev-parse --show-toplevel)\" && cd \"$t\" || { echo 'check-edit: cannot enter the agent checkout' >&2; exit 2; }; s=\"$(git status --porcelain)\" && c=\"$(git rev-list -n 1 main..HEAD)\" || { echo 'check-edit: cannot compare the checkout with main' >&2; exit 2; }; test -n \"$s$c\" || exit 0; printf '%s' \"$p\" | \"$CLAUDE_PROJECT_DIR/scripts/xc\" xtask check-edit --hook --wait || exit 2",
+          "timeout": 600
+        }
+      ]
+    }
+  ]
+}
