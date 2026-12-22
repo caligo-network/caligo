@@ -1,0 +1,1184 @@
+manifest = 1
+abi = "1.0"
+
+[[constant]]
+name = "CALIGO_ABI_VERSION"
+type = "uint32_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CONFIG_MAX"
+type = "size_t"
+value = 8192
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_PATH_MAX"
+type = "size_t"
+value = 1024
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_REQUEST_MAX"
+type = "size_t"
+value = 65536
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GRANT_MAX"
+type = "size_t"
+value = 4096
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_TICKET_MAX"
+type = "size_t"
+value = 24576
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SESSION_ID_LEN"
+type = "size_t"
+value = 16
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_LOBBY_MAX"
+type = "size_t"
+value = 1024
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_UNRELIABLE_MAX"
+type = "size_t"
+value = 1429
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_RELIABLE_MAX"
+type = "size_t"
+value = 1048576
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CHANNELS_MAX"
+type = "uint32_t"
+value = 16
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SEND_QUEUE_MAX"
+type = "size_t"
+value = 4194304
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SEND_PEER_MAX"
+type = "size_t"
+value = 1114112
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SEND_PEER_SHARE"
+type = "size_t"
+value = 16384
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SEND_SHARED_MAX"
+type = "size_t"
+value = 3145728
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_MESSAGE_CHARGE"
+type = "size_t"
+value = 64
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SESSIONS_MAX"
+type = "uint32_t"
+value = 8
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_OPS_MAX"
+type = "uint32_t"
+value = 16
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_POLL_MAX"
+type = "uint32_t"
+value = 4096
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_VS_INPUT_MAX"
+type = "size_t"
+value = 1024
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_VS_HASH_LEN"
+type = "size_t"
+value = 32
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_LAST_ERROR_MAX"
+type = "size_t"
+value = 256
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_SEND_FLUSH"
+type = "uint32_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_REQUEST_DOMAIN_MASK"
+type = "uint32_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_REQUEST_ACCOUNT"
+type = "uint32_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_REQUEST_PSEUDONYM"
+type = "uint32_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_REQUEST_ANON"
+type = "uint32_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_ROLE_PLAYER"
+type = "int32_t"
+value = 0
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_ROLE_HOST"
+type = "int32_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_LANE_NONE"
+type = "uint8_t"
+value = 0
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_LANE_G1"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_LANE_G2"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CHANNEL_RO"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CHANNEL_US"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CHANNEL_U"
+type = "uint8_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_CHANNEL_REDUNDANT"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_NONE"
+type = "uint8_t"
+value = 0
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_FPS"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_RACING"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_FIGHTING"
+type = "uint8_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_VR"
+type = "uint8_t"
+value = 4
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_MOBA"
+type = "uint8_t"
+value = 5
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_SPORTS"
+type = "uint8_t"
+value = 6
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_COOP"
+type = "uint8_t"
+value = 7
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_RTS"
+type = "uint8_t"
+value = 8
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_GENRE_TURN_BASED"
+type = "uint8_t"
+value = 9
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_TRUST_STANDARD"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_TRUST_HIGH_ENTRY"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_TRUST_HIGH_ENDS"
+type = "uint8_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_NETWORK_PUBLIC"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_NETWORK_TEST"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_NETWORK_LOOPBACK"
+type = "uint8_t"
+value = 3
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_MODE_STAR"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_MODE_MESH"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_KIND_PLAYER"
+type = "uint8_t"
+value = 1
+since = "1.0"
+
+[[constant]]
+name = "CALIGO_KIND_STUDIO"
+type = "uint8_t"
+value = 2
+since = "1.0"
+
+[[struct]]
+name = "caligo_event"
+size = 56
+align = 8
+since = "1.0"
+fields = [
+  { name = "kind", type = "uint32_t", offset = 0, size = 4 },
+  { name = "code", type = "int32_t", offset = 4, size = 4 },
+  { name = "session", type = "uint64_t", offset = 8, size = 8 },
+  { name = "peer", type = "uint64_t", offset = 16, size = 8 },
+  { name = "msg", type = "uint64_t", offset = 24, size = 8 },
+  { name = "data", type = "const uint8_t *", offset = 32, size = 8 },
+  { name = "len", type = "uint32_t", offset = 40, size = 4 },
+  { name = "channel", type = "uint8_t", offset = 44, size = 1 },
+  { name = "reserved", type = "uint8_t[3]", offset = 45, size = 3 },
+  { name = "time", type = "double", offset = 48, size = 8 },
+]
+
+[[struct]]
+name = "caligo_peer_stats"
+size = 16
+align = 4
+since = "1.0"
+fields = [
+  { name = "rtt_us", type = "uint32_t", offset = 0, size = 4 },
+  { name = "jitter_us", type = "uint32_t", offset = 4, size = 4 },
+  { name = "loss_ppm", type = "uint32_t", offset = 8, size = 4 },
+  { name = "relays", type = "uint8_t", offset = 12, size = 1 },
+  { name = "lane", type = "uint8_t", offset = 13, size = 1 },
+  { name = "reserved", type = "uint16_t", offset = 14, size = 2 },
+]
+
+[[struct]]
+name = "caligo_status"
+size = 8
+align = 4
+since = "1.0"
+fields = [
+  { name = "flags", type = "uint32_t", offset = 0, size = 4 },
+  { name = "region_class", type = "uint8_t", offset = 4, size = 1 },
+  { name = "meet_families", type = "uint8_t", offset = 5, size = 1 },
+  { name = "lane", type = "uint8_t", offset = 6, size = 1 },
+  { name = "reserved", type = "uint8_t", offset = 7, size = 1 },
+]
+
+[[return_code]]
+name = "CALIGO_OK"
+value = 0
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_INVALID_ARG"
+value = -1
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_BAD_STATE"
+value = -2
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_WOULD_BLOCK"
+value = -3
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_TOO_BIG"
+value = -4
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_NO_PEER"
+value = -5
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_CLOSED"
+value = -6
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_PANICKED"
+value = -7
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_ABI_MISMATCH"
+value = -8
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_NO_MEMORY"
+value = -9
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_NOT_BOOTSTRAPPED"
+value = -10
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_UNAVAILABLE"
+value = -11
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_VERIFY_FAILED"
+value = -12
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_POOL_TOO_SMALL"
+value = -13
+since = "1.0"
+
+[[return_code]]
+name = "CALIGO_ERR_CLASH"
+value = -14
+since = "1.0"
+
+[[event]]
+name = "CALIGO_EVENT_BOOTSTRAPPED"
+value = 1
+since = "1.0"
+live = "day 1"
+session = "zero"
+peer = "zero"
+msg = "zero"
+channel = "zero"
+code = "zero"
+
+[[event]]
+name = "CALIGO_EVENT_CREDENTIAL_READY"
+value = 2
+since = "1.0"
+live = "M1a"
+session = "op"
+peer = "zero"
+msg = "zero"
+channel = "zero"
+code = "return code"
+
+[[event]]
+name = "CALIGO_EVENT_SESSION_OPEN"
+value = 3
+since = "1.0"
+live = "day 1"
+session = "session"
+peer = "zero"
+msg = "session id or zero"
+channel = "zero"
+code = "role"
+
+[[event]]
+name = "CALIGO_EVENT_TICKET_READY"
+value = 4
+since = "1.0"
+live = "day 1"
+session = "op"
+peer = "zero"
+msg = "ticket or zero"
+channel = "zero"
+code = "return code"
+
+[[event]]
+name = "CALIGO_EVENT_PEER_JOINED"
+value = 5
+since = "1.0"
+live = "day 1"
+session = "session"
+peer = "peer"
+msg = "zero"
+channel = "zero"
+code = "role"
+
+[[event]]
+name = "CALIGO_EVENT_PEER_LEFT"
+value = 6
+since = "1.0"
+live = "day 1"
+session = "session"
+peer = "peer"
+msg = "zero"
+channel = "zero"
+code = "leave reason"
+
+[[event]]
+name = "CALIGO_EVENT_RECV"
+value = 7
+since = "1.0"
+live = "day 1"
+session = "session"
+peer = "peer"
+msg = "message"
+channel = "channel"
+code = "zero"
+
+[[event]]
+name = "CALIGO_EVENT_RESPONSE"
+value = 8
+since = "1.0"
+live = "day 1"
+session = "op"
+peer = "zero"
+msg = "answer or zero"
+channel = "zero"
+code = "return code"
+
+[[event]]
+name = "CALIGO_EVENT_HOST_CHANGED"
+value = 9
+since = "1.0"
+live = "M2"
+session = "session"
+peer = "peer or zero"
+msg = "zero"
+channel = "zero"
+code = "role"
+
+[[event]]
+name = "CALIGO_EVENT_VERDICT"
+value = 10
+since = "1.0"
+live = "M2"
+session = "session"
+peer = "peer"
+msg = "zero"
+channel = "zero"
+code = "verdict"
+
+[[event]]
+name = "CALIGO_EVENT_STATUS_CHANGED"
+value = 11
+since = "1.0"
+live = "day 1"
+session = "zero"
+peer = "zero"
+msg = "zero"
+channel = "zero"
+code = "zero"
+
+[[event]]
+name = "CALIGO_EVENT_SESSION_CLOSED"
+value = 12
+since = "1.0"
+live = "day 1"
+session = "session"
+peer = "zero"
+msg = "zero"
+channel = "zero"
+code = "close reason"
+
+[[event]]
+name = "CALIGO_EVENT_SDK_OBSOLETE"
+value = 13
+since = "1.0"
+live = "M1a"
+session = "zero"
+peer = "zero"
+msg = "zero"
+channel = "zero"
+code = "zero"
+
+[[event]]
+name = "CALIGO_EVENT_ERROR"
+value = 14
+since = "1.0"
+live = "day 1"
+session = "session or zero"
+peer = "peer or zero"
+msg = "zero"
+channel = "zero"
+code = "return code"
+
+[[status_flag]]
+name = "CALIGO_STATUS_LINKED_MODE"
+bit = 0
+since = "1.0"
+live = "M1a"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CALIGO_CLEAN"
+bit = 1
+since = "1.0"
+live = "M1a"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CLEAN_LINT_PASSED"
+bit = 2
+since = "1.0"
+live = "M1a"
+
+[[status_flag]]
+name = "CALIGO_STATUS_NOT_REPRODUCED"
+bit = 3
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CONCENTRATED"
+bit = 4
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_REGION_FALLBACK"
+bit = 5
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_G1_AVAILABLE"
+bit = 6
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_G1_ACTIVE"
+bit = 7
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_SYSTEM_CALIGOD"
+bit = 8
+since = "1.0"
+live = "M2"
+
+[[status_flag]]
+name = "CALIGO_STATUS_E_UNREACHABLE"
+bit = 9
+since = "1.0"
+live = "day 1"
+
+[[status_flag]]
+name = "CALIGO_STATUS_BLIND_WEAKENED"
+bit = 10
+since = "1.0"
+live = "M1a"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CLOUD_ADMISSION"
+bit = 11
+since = "1.0"
+live = "Cloud alpha"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CLOUD_SERVER"
+bit = 12
+since = "1.0"
+live = "Cloud alpha"
+
+[[status_flag]]
+name = "CALIGO_STATUS_DEVELOPMENT"
+bit = 13
+since = "1.0"
+live = "Cloud alpha"
+
+[[status_flag]]
+name = "CALIGO_STATUS_ROTATING_PSEUDONYM"
+bit = 14
+since = "1.0"
+live = "M1a"
+
+[[status_flag]]
+name = "CALIGO_STATUS_CLOCK_SKEW"
+bit = 15
+since = "1.0"
+live = "M1a"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_ABI_VERSION"
+type = 1
+value = "u32"
+required = "yes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_STUDIO_PRIMARY"
+type = 2
+value = "bytes[32]"
+required = "yes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_STUDIO_RECOVERY"
+type = 3
+value = "bytes[32]"
+required = "yes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_GAME_ID"
+type = 4
+value = "bytes[16]"
+required = "yes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_TICK_RATE"
+type = 5
+value = "u16"
+min = 1
+max = 240
+default = "60"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_CELLS_PER_TICK"
+type = 6
+value = "u8"
+min = 1
+max = 8
+default = "1"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_CHANNELS"
+type = 7
+value = "channel list"
+min = 1
+max = 16
+default = "01 00 02 00 03 01"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_GENRE"
+type = 8
+value = "u8"
+min = 0
+max = 9
+default = "0"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_LANE"
+type = 9
+value = "u8"
+min = 1
+max = 2
+default = "2"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_TRUST_PROFILE"
+type = 10
+value = "u8"
+min = 1
+max = 3
+default = "1"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_TIME_ZONE"
+type = 11
+value = "ascii"
+min = 1
+max = 64
+default = "none"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_PEER_MEMORY"
+type = 12
+value = "u32"
+min = 1114112
+max = 2097152
+default = "2097152"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_CONTEXT_MEMORY"
+type = 13
+value = "u32"
+min = 1114112
+max = 8388608
+default = "8388608"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_STATE_DIR"
+type = 14
+value = "path"
+min = 1
+max = 1024
+default = "by platform"
+required = "sometimes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_NETWORK"
+type = 15
+value = "u8"
+min = 1
+max = 3
+default = "1"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_NETWORK_PATH"
+type = 16
+value = "path"
+min = 1
+max = 1024
+default = "none"
+required = "sometimes"
+since = "1.0"
+
+[[tlv]]
+blob = "context"
+name = "CALIGO_CFG_REGION_CLASS"
+type = 17
+value = "u8"
+min = 1
+max = 12
+default = "none"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "host"
+name = "CALIGO_HOST_CAPACITY"
+type = 257
+value = "u8"
+min = 2
+max = 64
+required = "yes"
+since = "1.0"
+
+[[tlv]]
+blob = "host"
+name = "CALIGO_HOST_MODE"
+type = 258
+value = "u8"
+min = 1
+max = 2
+default = "1"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "host"
+name = "CALIGO_HOST_KIND"
+type = 259
+value = "u8"
+min = 1
+max = 2
+default = "1"
+required = "no"
+since = "1.0"
+
+[[tlv]]
+blob = "host"
+name = "CALIGO_HOST_LOBBY"
+type = 260
+value = "bytes"
+min = 0
+max = 1024
+default = "empty"
+required = "no"
+since = "1.0"
+
+[[function]]
+name = "caligo_abi_version"
+returns = "uint32_t"
+params = []
+codes = []
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_ctx_new"
+returns = "int32_t"
+params = [
+  { name = "cfg", type = "const uint8_t *" },
+  { name = "cfg_len", type = "size_t" },
+  { name = "out", type = "caligo_ctx **" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "ABI_MISMATCH", "UNAVAILABLE", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_ctx_free"
+returns = "void"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+]
+codes = []
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_wakeup_handle"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "out", type = "int64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_poll"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "out", type = "caligo_event *" },
+  { name = "cap", type = "uint32_t" },
+]
+codes = ["COUNT", "INVALID_ARG", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_msg_read"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "msg", type = "uint64_t" },
+  { name = "buf", type = "uint8_t *" },
+  { name = "cap", type = "size_t" },
+  { name = "out_len", type = "size_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_msg_release"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "msg", type = "uint64_t" },
+]
+codes = ["OK", "INVALID_ARG", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_request"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "flags", type = "uint32_t" },
+  { name = "req", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+  { name = "op", type = "uint64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "NOT_BOOTSTRAPPED", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "M1a"
+
+[[function]]
+name = "caligo_credential_request"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "grant", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+  { name = "op", type = "uint64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "NOT_BOOTSTRAPPED", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "M1a"
+
+[[function]]
+name = "caligo_host_open"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "cfg", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+  { name = "session", type = "uint64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "NOT_BOOTSTRAPPED", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_ticket_request"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session_id", type = "const uint8_t[16]" },
+  { name = "op", type = "uint64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "NOT_BOOTSTRAPPED", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_join"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "ticket", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+  { name = "session", type = "uint64_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "NOT_BOOTSTRAPPED", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_send"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+  { name = "peer", type = "uint64_t" },
+  { name = "channel", type = "uint8_t" },
+  { name = "flags", type = "uint32_t" },
+  { name = "data", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "CLOSED", "BAD_STATE", "NO_PEER", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_peer_stats_get"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+  { name = "peer", type = "uint64_t" },
+  { name = "out", type = "caligo_peer_stats *" },
+]
+codes = ["OK", "INVALID_ARG", "CLOSED", "BAD_STATE", "NO_PEER", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_status_get"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "out", type = "caligo_status *" },
+]
+codes = ["OK", "INVALID_ARG", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_kick"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+  { name = "peer", type = "uint64_t" },
+  { name = "reason", type = "int32_t" },
+]
+codes = ["OK", "INVALID_ARG", "CLOSED", "BAD_STATE", "NO_PEER", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_session_close"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+]
+codes = ["OK", "INVALID_ARG", "CLOSED", "PANICKED"]
+since = "1.0"
+live = "day 1"
+
+[[function]]
+name = "caligo_vs_input"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+  { name = "tick", type = "uint32_t" },
+  { name = "input", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "CLOSED", "BAD_STATE", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "M2"
+
+[[function]]
+name = "caligo_vs_checkpoint"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "session", type = "uint64_t" },
+  { name = "tick", type = "uint32_t" },
+  { name = "hash", type = "const uint8_t[32]" },
+]
+codes = ["OK", "INVALID_ARG", "UNAVAILABLE", "CLOSED", "BAD_STATE", "WOULD_BLOCK", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "M2"
+
+[[function]]
+name = "caligo_verify_package"
+returns = "int32_t"
+params = [
+  { name = "dir_utf8", type = "const uint8_t *" },
+  { name = "len", type = "size_t" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "UNAVAILABLE", "VERIFY_FAILED", "NO_MEMORY", "PANICKED"]
+since = "1.0"
+live = "M2"
+
+[[function]]
+name = "caligo_last_error"
+returns = "int32_t"
+params = [
+  { name = "ctx", type = "caligo_ctx *" },
+  { name = "buf", type = "uint8_t *" },
+  { name = "cap", type = "size_t" },
+  { name = "out_len", type = "size_t *" },
+]
+codes = ["OK", "INVALID_ARG", "TOO_BIG", "PANICKED"]
+since = "1.0"
+live = "day 1"
