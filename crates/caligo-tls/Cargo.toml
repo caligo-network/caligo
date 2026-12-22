@@ -1,0 +1,19 @@
+[package]
+name = "caligo-tls"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+caligo-crypto.workspace = true
+caligo-wire.workspace = true
+bytes.workspace = true
+rustls = { workspace = true, features = ["std"] }
+quinn-proto.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

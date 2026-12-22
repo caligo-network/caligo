@@ -1,0 +1,30 @@
+[package]
+name = "caligo-ffi"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "caligo"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+caligo-client.workspace = true
+caligo-game.workspace = true
+
+[dev-dependencies]
+loom.workspace = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+mem_forget = "deny"

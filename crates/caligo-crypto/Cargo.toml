@@ -1,0 +1,45 @@
+[package]
+name = "caligo-crypto"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+libcrux-ml-kem = { workspace = true, features = ["mlkem768"] }
+libcrux-ml-dsa = { workspace = true, features = ["mldsa65"] }
+libcrux-sha3.workspace = true
+curve25519-dalek = { workspace = true, features = ["precomputed-tables", "zeroize"] }
+ed25519-dalek = { workspace = true, features = ["fast", "zeroize"] }
+aes = { workspace = true, features = ["zeroize"] }
+aes-gcm = { workspace = true, features = ["aes", "zeroize"] }
+chacha20poly1305 = { workspace = true, features = ["zeroize"] }
+polyval = { workspace = true, features = ["zeroize"] }
+hkdf.workspace = true
+hmac = { workspace = true, features = ["zeroize"] }
+sha2 = { workspace = true, features = ["zeroize"] }
+getrandom.workspace = true
+rand_core.workspace = true
+zeroize = { workspace = true, features = ["alloc"] }
+subtle.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+mem_forget = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+cast_possible_truncation = "deny"
+as_conversions = "deny"

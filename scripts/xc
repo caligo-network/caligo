@@ -1,0 +1,239 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+if [[ ${XC_PID:-} != "$$" ]]; then
+  export XC_PID=$$
+  exec /usr/bin/setpriv --pdeathsig TERM "$0" "$@"
+fi
+unset XC_PID GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
+
+. "$(dirname "$0")/env.sh"
+
+die() {
+  echo "xc: $2" >&2
+  exit "$1"
+}
+
+common_dir() {
+  /usr/bin/git -C "$1" rev-parse --path-format=absolute --git-common-dir
+}
+
+tool=()
+if [[ ${1-} == +* ]]; then
+  tool=("$1")
+  shift
+fi
+(($#)) || die 2 'usage: xc [+toolchain] <cargo subcommand> [args]'
+
+cd "$(pwd -P)"
+TOP="$(/usr/bin/git rev-parse --show-toplevel)"
+GIT="$(common_dir "$TOP")"
+[[ $GIT == "$(common_dir "$(dirname "$0")")" ]] || die 2 "$TOP is not a checkout of this launcher's repository"
+MAIN="$(dirname "$GIT")"
+
+kind=cargo
+case "$1 ${2-}" in
+  'xtask check-edit' | 'xtask sim' | 'xtask testnet-vm' | 'xtask unity-test' | 'xtask privacy-scan' | 'xtask publish-docs') kind=$2 ;;
+  'unity-editor '*) kind=unity-editor ;;
+esac
+
+targets="$HOME/.cache/caligo-target"
+if [[ -z ${CARGO_TARGET_DIR:-} ]]; then
+  if [[ $TOP == "$MAIN" ]]; then CARGO_TARGET_DIR="$targets/main"; else CARGO_TARGET_DIR="$targets/$(basename "$TOP")"; fi
+fi
+CARGO_TARGET_DIR="$(/usr/bin/realpath -m "$CARGO_TARGET_DIR")"
+[[ $CARGO_TARGET_DIR == "$(/usr/bin/realpath -m "$targets")"/?* ]] || die 2 "CARGO_TARGET_DIR must lie under $targets"
+export CARGO_TARGET_DIR CARGO_BUILD_JOBS=8
+slots="$HOME/.cache/caligo-slots"
+mkdir -p "$slots" "$CARGO_TARGET_DIR" "$CARGO_HOME"
+: >>"$slots/0.lock" >>"$slots/1.lock" >>"$slots/check.lock" >>"$slots/unity.lock"
+
+below_floor() {
+  local ram disk
+  ram=$(($(/usr/bin/awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1048576))
+  disk=$(/usr/bin/df -BG --output=avail "$HOME" | /usr/bin/tail -n1 | /usr/bin/tr -dc 0-9)
+  reason="$ram GiB RAM available (8 needed), $disk GiB disk free (40 needed)"
+  ((ram < 8 || disk < 40))
+}
+
+one_slot() {
+  exec 8<"$slots/0.lock" 9<"$slots/1.lock"
+  until /usr/bin/flock -n 8 || /usr/bin/flock -n 9; do sleep 1; done
+}
+
+both_slots() {
+  exec 8<"$slots/0.lock" 9<"$slots/1.lock"
+  /usr/bin/flock 8
+  /usr/bin/flock 9
+}
+
+low=(/usr/bin/nice -n "$((19 - $(/usr/bin/nice)))" /usr/bin/ionice -c3)
+
+binds=()
+bind() {
+  local mode=$1 path
+  shift
+  for path; do
+    if [[ -e $path ]]; then binds+=("$mode" "$path"); fi
+  done
+}
+bind ro "$HOME/.rustup" "$HOME/.cargo/bin" "$HOME/.local/share/caligo-tools/bin" "$HOME/.cache/caligo-miri"
+bind rw "$TOP"
+bind ro "$TOP/scripts" "$TOP/.git" "$TOP/.claude" "$MAIN/vendor" "$GIT"
+bind rw "$CARGO_TARGET_DIR" "$CARGO_HOME"
+
+vars=(
+  HOME="$HOME"
+  LANG=C.UTF-8
+  __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+  XC_REAL_HOME="$HOME"
+  RUSTUP_HOME="$HOME/.rustup"
+  MIRI_SYSROOT="$HOME/.cache/caligo-miri"
+  PATH="$HOME/.local/share/caligo-tools/bin:$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin"
+)
+for name in $(compgen -e); do
+  case $name in
+    *TOKEN* | *SECRET* | *PASSWORD* | RUSTUP_HOME | MIRI_SYSROOT) ;;
+    CARGO_* | RUST* | MIRI* | LOOM_* | PROPTEST_* | NEXTEST_* | CMAKE_* | PKG_CONFIG | VK_ICD_FILENAMES | TZ | TERM) vars+=("$name=${!name}") ;;
+  esac
+done
+
+net=()
+boxed() {
+  local i
+  box=(
+    "${low[@]}" /usr/bin/env -i "${vars[@]}" /usr/bin/bwrap
+    --unshare-all "${net[@]}" --new-session --die-with-parent
+    --ro-bind /usr /usr --symlink usr/lib64 /lib64 --symlink usr/lib /lib --symlink usr/bin /bin --symlink usr/sbin /sbin
+    --ro-bind /etc/alternatives /etc/alternatives
+    --proc /proc --dev /dev --tmpfs /tmp --tmpfs "$HOME"
+  )
+  for ((i = 0; i < ${#binds[@]}; i += 2)); do
+    if [[ ${binds[i]} == ro ]]; then box+=(--ro-bind); else box+=(--bind); fi
+    box+=("${binds[i + 1]}" "${binds[i + 1]}")
+  done
+  box+=(--chdir "$PWD" -- "$@")
+}
+
+netbox='
+root=/mnt
+mount -t tmpfs -o mode=755 tmpfs $root
+mkdir -p $root/{usr,proc,run,tmp,old,etc/alternatives,dev/shm} "$root$HOME"
+ln -s usr/lib64 usr/lib usr/bin usr/sbin $root/
+echo root:x:0:0:root:/root:/usr/sbin/nologin >$root/etc/passwd
+mount --bind -o ro /usr $root/usr
+mount --bind -o ro /etc/alternatives $root/etc/alternatives
+mount --rbind /proc $root/proc
+for node in null zero full random urandom tty; do
+  : >$root/dev/$node
+  mount --bind /dev/$node $root/dev/$node
+done
+ln -s /proc/self/fd $root/dev/fd
+dir=$1 count=$2
+shift 2
+while ((count)); do
+  if [[ -d $2 ]]; then mkdir -p "$root$2"; else mkdir -p "$root${2%/*}"; [[ -e $root$2 ]] || : >"$root$2"; fi
+  mount --bind -o "$1" "$2" "$root$2"
+  shift 2
+  count=$((count - 2))
+done
+cd $root
+pivot_root . old
+cd "$dir"
+umount -l /old
+rmdir /old
+set +e
+/usr/bin/unshare --user --map-root-user --net --mount "$@"
+exit $?
+'
+
+locked=()
+words=1
+case "$1 ${2-}" in
+  'nextest run' | 'nextest list' | 'miri test')
+    words=2
+    locked=(--locked)
+    ;;
+  check\ * | clippy\ * | build\ * | test\ * | run\ * | doc\ * | tree\ *) locked=(--locked) ;;
+  mutants\ *) locked=(--cargo-arg=--locked) ;;
+esac
+if [[ " $* " == *' --version '* ]]; then locked=(); fi
+cargo=(cargo "${tool[@]}" "${@:1:words}" "${locked[@]}" "${@:words+1}")
+
+if [[ $kind == check-edit ]]; then
+  export CARGO_BUILD_JOBS=2
+  vars+=(CARGO_BUILD_JOBS=2)
+  exec 9<"$slots/check.lock"
+  if [[ " $* " == *' --wait '* ]]; then
+    end=$((SECONDS + 420))
+    /usr/bin/flock -w 420 9 || die 2 'check lane busy'
+    while below_floor; do
+      ((SECONDS < end)) || die 2 "$reason"
+      sleep 1
+    done
+  elif [[ " $* " == *' --hook '* ]]; then
+    /usr/bin/flock -w 60 9 || {
+      echo '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"DEFERRED: check lane busy"}}'
+      exit 0
+    }
+  else
+    /usr/bin/flock 9
+  fi
+elif [[ $kind == sim && " $* " == *unity* ]]; then
+  exec 7<"$slots/unity.lock"
+  /usr/bin/flock -n 7 || die 75 'a Unity editor run holds unity.lock'
+  both_slots
+elif [[ $kind == unity-* ]]; then
+  exec 7<"$slots/unity.lock"
+  /usr/bin/flock 7
+  one_slot
+else
+  one_slot
+fi
+if below_floor; then die 75 "$reason"; fi
+
+case $kind in
+  sim)
+    boxed cargo "${tool[@]}" build --locked --workspace --bins
+    "${box[@]}"
+    if [[ " $* " != *unity* ]]; then exec 8<&- 9<&-; fi
+    child=
+    trap '[[ -z $child ]] || kill -KILL "$child"; exit 143' TERM INT HUP
+    "${low[@]}" /usr/bin/env -i --default-signal=INT,QUIT "${vars[@]}" \
+      /usr/bin/setpriv --pdeathsig KILL \
+      /usr/bin/unshare --user --map-root-user --mount --pid --fork --kill-child --mount-proc \
+      /usr/bin/bash --norc -euc "$netbox" xc "$PWD" "${#binds[@]}" "${binds[@]}" \
+      "$CARGO_TARGET_DIR/debug/xtask" "${@:2}" <&0 &
+    child=$!
+    status=0
+    wait "$child" || status=$?
+    exit "$status"
+    ;;
+  testnet-vm)
+    address="$(/usr/bin/sed -n 's/^vm120-addr: //p' "$MAIN/ops.md")"
+    [[ -n $address ]] || die 2 "no vm120-addr: line in $MAIN/ops.md"
+    ;;&
+  testnet-vm | unity-test | privacy-scan | publish-docs)
+    boxed cargo "${tool[@]}" build --locked -p xtask
+    "${box[@]}"
+    ;;&
+  testnet-vm)
+    net=(--share-net)
+    vars+=(CALIGO_VM120_ADDR="$address")
+    bind ro "$HOME/.ssh/caligo_vm120_ed25519" "$HOME/.ssh/caligo_vm120_known_hosts" /etc/passwd
+    ;;
+  unity-*)
+    net=(--share-net)
+    bind ro "$HOME/Unity/Hub/Editor" /sys /etc/passwd /etc/group /etc/nsswitch.conf /etc/hosts /etc/resolv.conf /etc/ssl /etc/fonts /etc/machine-id
+    bind rw "$HOME/.config/unity3d/Unity/licenses" "$HOME/.config/unity3d/cache" "$HOME/.local/share/unity3d/cache" "$HOME/.cache/unity3d"
+    if [[ $kind == unity-editor ]]; then
+      cargo=("$HOME/Unity/Hub/Editor/${2:?usage: xc unity-editor <version> [editor args]}/Editor/Unity" -batchmode -nographics "${@:3}")
+    fi
+    cargo=(/usr/bin/xvfb-run -n "$((1000 + $$ % 50000))" -- "${cargo[@]}")
+    ;;
+  privacy-scan) bind ro "$HOME/.config/caligo/denylist" ;;
+  publish-docs) bind ro "$MAIN/design" "$HOME/.config/caligo/denylist" ;;
+esac
+
+boxed "${cargo[@]}"
+exec "${box[@]}"

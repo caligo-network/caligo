@@ -1,0 +1,19 @@
+[package]
+name = "caligo-daemon"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "caligod"
+path = "src/main.rs"
+
+[dependencies]
+caligo-client.workspace = true
+caligo-trace.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

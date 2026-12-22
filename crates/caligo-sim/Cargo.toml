@@ -1,0 +1,13 @@
+[package]
+name = "caligo-sim"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+caligo-netdoc.workspace = true
+serde = { workspace = true, features = ["std", "derive"] }
+toml = { workspace = true, features = ["std", "serde", "parse", "display"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,113 @@
+[package]
+name = "caligo-fuzz"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = { version = "=0.4.13", default-features = false, features = ["link_libfuzzer"] }
+caligo-wire = { path = "../crates/caligo-wire" }
+caligo-proto = { path = "../crates/caligo-proto" }
+caligo-netdoc = { path = "../crates/caligo-netdoc" }
+caligo-daemon = { path = "../crates/caligo-daemon" }
+caligo-tls = { path = "../crates/caligo-tls" }
+caligo-io = { path = "../crates/caligo-io" }
+caligo-game = { path = "../crates/caligo-game" }
+caligo-ffi = { path = "../crates/caligo-ffi" }
+
+[[bin]]
+name = "cell"
+path = "fuzz_targets/cell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "relay_msg"
+path = "fuzz_targets/relay_msg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "create"
+path = "fuzz_targets/create.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "link_auth"
+path = "fuzz_targets/link_auth.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tlv"
+path = "fuzz_targets/tlv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reassembly"
+path = "fuzz_targets/reassembly.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "netdoc_line"
+path = "fuzz_targets/netdoc_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "socks"
+path = "fuzz_targets/socks.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hub_msg"
+path = "fuzz_targets/hub_msg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "quic_initial"
+path = "fuzz_targets/quic_initial.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tls_key_share"
+path = "fuzz_targets/tls_key_share.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "noise_ik_responder"
+path = "fuzz_targets/noise_ik_responder.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ffi_sequence"
+path = "fuzz_targets/ffi_sequence.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,88 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/caligo-crypto",
+    "crates/caligo-wire",
+    "crates/caligo-tls",
+    "crates/caligo-io",
+    "crates/caligo-proto",
+    "crates/caligo-netdoc",
+    "crates/caligo-client",
+    "crates/caligo-game",
+    "crates/caligo-ffi",
+    "crates/caligo-trace",
+    "crates/caligo-relay",
+    "crates/caligo-dirauth",
+    "crates/caligo-daemon",
+    "crates/caligo-admit",
+    "crates/caligo-sim",
+    "crates/caligo-perf",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+caligo-crypto = { path = "crates/caligo-crypto" }
+caligo-wire = { path = "crates/caligo-wire" }
+caligo-tls = { path = "crates/caligo-tls" }
+caligo-io = { path = "crates/caligo-io" }
+caligo-proto = { path = "crates/caligo-proto" }
+caligo-netdoc = { path = "crates/caligo-netdoc" }
+caligo-client = { path = "crates/caligo-client" }
+caligo-game = { path = "crates/caligo-game" }
+caligo-trace = { path = "crates/caligo-trace" }
+libcrux-ml-kem = { version = "=0.0.13", default-features = false }
+libcrux-ml-dsa = { version = "=0.0.13", default-features = false }
+libcrux-sha3 = { version = "=0.0.13", default-features = false }
+curve25519-dalek = { version = "=5.1.0", default-features = false }
+ed25519-dalek = { version = "=3.0.0", default-features = false }
+aes = { version = "=0.9.4", default-features = false }
+aes-gcm = { version = "=0.11.1", default-features = false }
+chacha20poly1305 = { version = "=0.11.0", default-features = false }
+polyval = { version = "=0.7.3", default-features = false }
+hkdf = { version = "=0.13.0", default-features = false }
+hmac = { version = "=0.13.0", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
+getrandom = { version = "=0.4.4", default-features = false }
+rand_core = { version = "=0.10.1", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false }
+subtle = { version = "=2.6.1", default-features = false }
+bytes = { version = "=1.12.2", default-features = false }
+rustls = { version = "=0.23.49", default-features = false }
+quinn-proto = { version = "=0.11.19", default-features = false }
+quinn-udp = { version = "=0.6.3", default-features = false }
+rustix = { version = "=1.1.6", default-features = false }
+tracing = { version = "=0.1.45", default-features = false }
+tracing-subscriber = { version = "=0.3.24", default-features = false }
+serde = { version = "=1.0.230", default-features = false }
+toml = { version = "=1.2.3", default-features = false }
+cbindgen = { version = "=0.29.4", default-features = false }
+csbindgen = { version = "=1.9.8", default-features = false }
+proptest = { version = "=1.12.0", default-features = false }
+serde_json = { version = "=1.0.157", default-features = false }
+clatter = { version = "=2.3.0", default-features = false }
+loom = { version = "=0.7.3", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+mem_forget = "deny"
+
+[profile.release]
+panic = "unwind"
+
+[profile.daemon]
+inherits = "release"
+panic = "abort"

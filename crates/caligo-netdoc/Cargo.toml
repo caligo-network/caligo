@@ -1,0 +1,15 @@
+[package]
+name = "caligo-netdoc"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+caligo-crypto.workspace = true
+caligo-wire.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

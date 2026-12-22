@@ -1,0 +1,19 @@
+[package]
+name = "caligo-relay"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+caligo-proto.workspace = true
+caligo-netdoc.workspace = true
+caligo-io.workspace = true
+caligo-tls.workspace = true
+caligo-game.workspace = true
+caligo-trace.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

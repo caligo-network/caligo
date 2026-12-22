@@ -1,0 +1,14 @@
+[package]
+name = "caligo-dirauth"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+caligo-netdoc.workspace = true
+caligo-io.workspace = true
+caligo-tls.workspace = true
+caligo-trace.workspace = true
+
+[lints]
+workspace = true

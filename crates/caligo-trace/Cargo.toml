@@ -1,0 +1,12 @@
+[package]
+name = "caligo-trace"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["fmt", "registry"] }
+
+[lints]
+workspace = true

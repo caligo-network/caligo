@@ -1,0 +1,12 @@
+[package]
+name = "caligo-perf"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+caligo-client.workspace = true
+caligo-game.workspace = true
+
+[lints]
+workspace = true

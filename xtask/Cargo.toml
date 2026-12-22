@@ -1,0 +1,17 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+
+[dependencies]
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+toml = { workspace = true, features = ["std", "serde", "parse", "display"] }
+cbindgen.workspace = true
+csbindgen.workspace = true
+caligo-netdoc.workspace = true
+caligo-crypto.workspace = true
+
+[lints]
+workspace = true
