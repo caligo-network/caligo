@@ -5,271 +5,325 @@ abi = "1.0"
 name = "CALIGO_ABI_VERSION"
 type = "uint32_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CONFIG_MAX"
 type = "size_t"
 value = 8192
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_PATH_MAX"
 type = "size_t"
 value = 1024
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_REQUEST_MAX"
 type = "size_t"
 value = 65536
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GRANT_MAX"
 type = "size_t"
 value = 4096
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_TICKET_MAX"
 type = "size_t"
 value = 24576
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_SESSION_ID_LEN"
 type = "size_t"
 value = 16
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_LOBBY_MAX"
 type = "size_t"
 value = 1024
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_UNRELIABLE_MAX"
 type = "size_t"
 value = 1429
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_RELIABLE_MAX"
 type = "size_t"
 value = 1048576
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CHANNELS_MAX"
 type = "uint32_t"
 value = 16
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_SEND_QUEUE_MAX"
 type = "size_t"
 value = 4194304
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_MESSAGE_CHARGE"
 type = "size_t"
 value = 64
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_SESSIONS_MAX"
 type = "uint32_t"
 value = 8
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_OPS_MAX"
 type = "uint32_t"
 value = 16
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_POLL_MAX"
 type = "uint32_t"
 value = 4096
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_VS_INPUT_MAX"
 type = "size_t"
 value = 1024
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_VS_HASH_LEN"
 type = "size_t"
 value = 32
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_LAST_ERROR_MAX"
 type = "size_t"
 value = 256
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_SEND_FLUSH"
 type = "uint32_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_REQUEST_DOMAIN_MASK"
 type = "uint32_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_REQUEST_ACCOUNT"
 type = "uint32_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_REQUEST_PSEUDONYM"
 type = "uint32_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_REQUEST_ANON"
 type = "uint32_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_ROLE_PLAYER"
 type = "int32_t"
 value = 0
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_ROLE_HOST"
 type = "int32_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_LANE_NONE"
 type = "uint8_t"
 value = 0
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_LANE_G1"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_LANE_G2"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CHANNEL_RO"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CHANNEL_US"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CHANNEL_U"
 type = "uint8_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_CHANNEL_REDUNDANT"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_NONE"
 type = "uint8_t"
 value = 0
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_FPS"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_RACING"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_FIGHTING"
 type = "uint8_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_VR"
 type = "uint8_t"
 value = 4
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_MOBA"
 type = "uint8_t"
 value = 5
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_SPORTS"
 type = "uint8_t"
 value = 6
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_COOP"
 type = "uint8_t"
 value = 7
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_RTS"
 type = "uint8_t"
 value = 8
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_GENRE_TURN_BASED"
 type = "uint8_t"
 value = 9
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_TRUST_STANDARD"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_TRUST_HIGH_ENTRY"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_TRUST_HIGH_ENDS"
 type = "uint8_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_NETWORK_PUBLIC"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_NETWORK_TEST"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_NETWORK_LOOPBACK"
 type = "uint8_t"
 value = 3
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_MODE_STAR"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_MODE_MESH"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_KIND_PLAYER"
 type = "uint8_t"
 value = 1
+since = "1.0"
 
 [[constant]]
 name = "CALIGO_KIND_STUDIO"
 type = "uint8_t"
 value = 2
+since = "1.0"
 
 [[struct]]
 name = "caligo_event"
 size = 56
 align = 8
+since = "1.0"
 fields = [
   { name = "kind", type = "uint32_t", offset = 0, size = 4 },
   { name = "code", type = "int32_t", offset = 4, size = 4 },
@@ -287,6 +341,7 @@ fields = [
 name = "caligo_peer_stats"
 size = 16
 align = 4
+since = "1.0"
 fields = [
   { name = "rtt_us", type = "uint32_t", offset = 0, size = 4 },
   { name = "jitter_us", type = "uint32_t", offset = 4, size = 4 },
@@ -300,6 +355,7 @@ fields = [
 name = "caligo_status"
 size = 8
 align = 4
+since = "1.0"
 fields = [
   { name = "flags", type = "uint32_t", offset = 0, size = 4 },
   { name = "region_class", type = "uint8_t", offset = 4, size = 1 },
@@ -311,62 +367,77 @@ fields = [
 [[return_code]]
 name = "CALIGO_OK"
 value = 0
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_INVALID_ARG"
 value = -1
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_BAD_STATE"
 value = -2
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_WOULD_BLOCK"
 value = -3
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_TOO_BIG"
 value = -4
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_NO_PEER"
 value = -5
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_CLOSED"
 value = -6
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_PANICKED"
 value = -7
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_ABI_MISMATCH"
 value = -8
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_NO_MEMORY"
 value = -9
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_NOT_BOOTSTRAPPED"
 value = -10
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_UNAVAILABLE"
 value = -11
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_VERIFY_FAILED"
 value = -12
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_POOL_TOO_SMALL"
 value = -13
+since = "1.0"
 
 [[return_code]]
 name = "CALIGO_ERR_CLASH"
 value = -14
+since = "1.0"
 
 [[event]]
 name = "CALIGO_EVENT_BOOTSTRAPPED"

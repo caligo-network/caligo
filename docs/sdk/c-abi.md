@@ -27,7 +27,7 @@ Defined elsewhere:
 5. **Buffers.** The caller owns every buffer it passes, in both directions. The library reads or writes it only during the call and keeps no pointer to it. No pointer into the library's memory is ever handed out. An input buffer must not overlap an output buffer.
 6. **Pointers.** An output pointer must not be NULL. An input pointer may be NULL only if its length is 0, and a function that needs data then returns INVALID_ARG. Alignment must fit the type.
 7. **Outputs on failure.** When a call fails with a valid output pointer, the output is 0 (NULL for a context, all bytes 0 for a struct). The one exception is `out_len` after TOO_BIG.
-8. **Checks.** A call checks in this order and returns the first failure: the context, a panicked context (PANICKED), pointers and arguments (INVALID_ARG), sizes (TOO_BIG), the feature (UNAVAILABLE), bootstrap (NOT_BOOTSTRAPPED), the session (CLOSED, then BAD_STATE), the peer (NO_PEER), limits (WOULD_BLOCK), memory (NO_MEMORY). `caligo_ctx_new` has its own order, given with the function.
+8. **Checks.** A call checks in this order and returns the first failure: the context, a panicked context (PANICKED), pointers and arguments (INVALID_ARG), sizes (TOO_BIG), the feature (UNAVAILABLE), bootstrap (NOT_BOOTSTRAPPED), what only the consensus can answer (first a session budget over the maximum, INVALID_ARG, then G1 without G1_AVAILABLE, UNAVAILABLE), the session (CLOSED, then BAD_STATE), the peer (NO_PEER), limits (WOULD_BLOCK), memory (NO_MEMORY). `caligo_ctx_new` has its own order, given with the function.
 9. **After an error.** A call that fails has changed nothing, except that it set the last error text. The same call may be made again at once. PANICKED is the only error that ends a context. Each function below says what a second call does.
 10. **Two kinds of failure.** The return value says whether the library accepted the call. What the network does later arrives as an event. An accepted operation or session always ends with exactly one closing event (section Events).
 
@@ -397,9 +397,9 @@ Registers a new session with this context as its host, from a host configuration
 | Code | When |
 |---|---|
 | OK | accepted; `session` holds the handle. SESSION_OPEN follows, or SESSION_CLOSED if it fails |
-| INVALID_ARG | bad token, NULL, a malformed configuration, a capacity over the limit of its mode or kind, or a session budget over the network's maximum (`docs/spec/hub.md`, section Budgets) |
+| INVALID_ARG | bad token, NULL, a malformed configuration, or a capacity over the limit of its mode or kind; after the bootstrap check, also a session budget over the network's maximum (`docs/spec/hub.md`, section Budgets) |
 | TOO_BIG | `len` is over `CALIGO_CONFIG_MAX` |
-| UNAVAILABLE | the lane is G1, and G1_AVAILABLE is not set or the host kind is studio; or the region class is not known |
+| UNAVAILABLE | the lane is G1 and the host kind is studio, or the region class is not known; after the bootstrap check, also if the lane is G1 and G1_AVAILABLE is not set |
 | NOT_BOOTSTRAPPED | BOOTSTRAPPED has not been raised |
 | WOULD_BLOCK | `CALIGO_SESSIONS_MAX` sessions are live |
 | NO_MEMORY | an allocation failed |
@@ -445,7 +445,7 @@ Joins a session with a ticket. `ticket` is the exact message of a TICKET_READY e
 | OK | accepted; `session` holds the handle. SESSION_OPEN follows, or SESSION_CLOSED if it fails |
 | INVALID_ARG | bad token, NULL, or `len` is 0 |
 | TOO_BIG | `len` is over `CALIGO_TICKET_MAX` |
-| UNAVAILABLE | the lane is G1 and G1_AVAILABLE is not set, or the region class is not known |
+| UNAVAILABLE | the region class is not known; after the bootstrap check, also if the lane is G1 and G1_AVAILABLE is not set |
 | NOT_BOOTSTRAPPED | BOOTSTRAPPED has not been raised |
 | WOULD_BLOCK | `CALIGO_SESSIONS_MAX` sessions are live |
 | NO_MEMORY | an allocation failed |
@@ -453,7 +453,7 @@ Joins a session with a ticket. `ticket` is the exact message of a TICKET_READY e
 
 The ticket's content is checked on the `caligo-crypto` thread, not in the call. A ticket that does not verify, or that belongs to another context, ends in SESSION_CLOSED with INVALID_ARG.
 
-- **Again:** a ticket works once. A second join with the same ticket is accepted and ends in SESSION_CLOSED with INVALID_ARG. To rejoin, ask for a new ticket.
+- **Again:** a ticket works for one call. A second join with the same ticket is accepted and ends in SESSION_CLOSED with INVALID_ARG. To join again after SESSION_CLOSED, ask for a new ticket. While the session is open, the library uses the ticket again by itself if the circuit is lost (section Threading).
 
 ### caligo_send
 
@@ -721,7 +721,7 @@ A context has one event queue. `caligo_poll` takes from its front.
 | 1 or more | the host kicked this player, with this reason | show it |
 | INVALID_ARG | the ticket did not verify, was used before, belongs to another context or names a relay that the draw does not give | ask for a new ticket once, then report |
 | WOULD_BLOCK | admission has reached a limit, such as host registrations per hour | try later |
-| CLOSED | the host ended the session, the meeting relay or the connection was lost, or the ticket ran out | ask for a new ticket, or go back to the lobby |
+| CLOSED | the host ended the session, the meeting relay or the connection was lost, or the ticket ran out before the join | ask for a new ticket, or go back to the lobby |
 | NO_MEMORY | an allocation failed while the session was set up | try again |
 | UNAVAILABLE | admission refused or did not answer, E cannot be reached, or G1 is not allowed on this host | show it; never connect directly instead |
 | POOL_TOO_SMALL | no pool of relays for E or for the meeting relay passes the caps | show it |
@@ -809,7 +809,7 @@ An item with a type the library does not know, a value of the wrong size or a va
 - **TICK_RATE:** ticks per second. **CELLS_PER_TICK:** the cells that 95 of 100 ticks to one peer need. Together with the capacity they make the budget that the meeting relay enforces for a hosted session. All builds that play together use the same values.
 - **CHANNELS:** one entry per channel, in the order of the channel numbers, starting with channel 0. An entry is a type byte (`CALIGO_CHANNEL_RO`, `US` or `U`) and a flag byte. The only flag is `CALIGO_CHANNEL_REDUNDANT`, allowed on US and U. The default is channel 0 RO, channel 1 US and channel 2 U with the flag. The list holds for every session of the context. Peers whose types differ cannot connect to each other (`docs/spec/game.md`). The flag has no effect before datagram circuits ship.
 - **GENRE:** the preset for the choice of the meeting relay. On day 1 it is checked and has no effect.
-- **LANE:** the player's choice, G2 unless the player asked for G1. A game shows the text of G1_ACTIVE before it offers G1. If G1 is not possible, the calls return UNAVAILABLE. The library never changes the lane by itself.
+- **LANE:** the player's choice, G2 unless the player asked for G1. A game shows the text of G1_ACTIVE before it offers G1. If G1 is not possible, the calls return UNAVAILABLE. Whether the pool is diverse is known only after BOOTSTRAPPED: until then G1_AVAILABLE is 0, and the calls return NOT_BOOTSTRAPPED. The library never changes the lane by itself.
 - **TRUST_PROFILE:** `standard` is the only one on day 1. The others give UNAVAILABLE.
 - **TIME_ZONE:** the IANA name of the system's time zone, such as `Europe/Paris`, with the characters A to Z, a to z, 0 to 9, `_`, `+`, `-` and `/`. From M1a it gives the region class if REGION_CLASS is not set. On day 1 it is checked and has no effect. It never leaves the machine.
 - **PEER_MEMORY, CONTEXT_MEMORY:** the caps for received data. They can only be lowered. The minimum leaves room for one message of 1 MiB. CONTEXT_MEMORY must not be below PEER_MEMORY.
@@ -876,8 +876,10 @@ The Rust crate, the C# package and the C++ layer have builders for both blobs. T
 
 **Deadlines count time in suspend.** Tickets, sessions and credentials expire on a clock that goes on while the machine sleeps (`docs/spec/io.md`, section Timers). A headset that wakes up after an hour therefore holds no ticket that it believes to be good:
 
-- A ticket is checked against that clock when `caligo_join` uses it, and again before each use on the network. An expired one ends in SESSION_CLOSED with CLOSED.
-- After a long sleep the connections of open sessions are usually gone. Each such session raises SESSION_CLOSED with CLOSED at the first poll after the library has noticed. The game asks for a new ticket. The library does not rejoin by itself and never falls back to a direct connection.
+- A ticket is checked against that clock when `caligo_join` uses it, and again before each attempt on the network until the meeting relay has accepted the join. A ticket that expires before that ends in SESSION_CLOSED with CLOSED. After that its expiry no longer matters: a session can run for hours on a ticket of 10 minutes.
+- If a circuit of an open session is lost, the library connects to the same meeting relay again by itself, as `docs/spec/hub.md`, section Loss of M, describes. A player sends the same ticket and a host the same registration, and the library does not check the expiry again. Meanwhile the session stays live, and the loss itself raises no event. RO messages wait, and US and U messages can be lost. If no attempt succeeds in the time that `hub.md` gives, the session raises SESSION_CLOSED with CLOSED.
+- After a long sleep the meeting relay has usually given the place away. The library tries the same way, and the session then raises SESSION_CLOSED with CLOSED some seconds after the machine wakes up.
+- After SESSION_CLOSED the library does not join again by itself. The game asks for a new ticket. The library never falls back to a direct connection.
 - Retry delays and network timers stop during suspend and go on afterwards.
 
 ## Safety
@@ -933,9 +935,9 @@ Each kind of entry is an array of tables:
 
 | Table | Keys |
 |---|---|
-| `[[constant]]` | `name`, `type` (a C type), `value` (an integer) |
-| `[[struct]]` | `name`, `size` and `align` in bytes, `fields`: a list of tables with `name`, `type`, `offset` and `size`, in layout order |
-| `[[return_code]]` | `name`, `value` |
+| `[[constant]]` | `name`, `type` (a C type), `value` (an integer), `since` |
+| `[[struct]]` | `name`, `size` and `align` in bytes, `since`, `fields`: a list of tables with `name`, `type`, `offset` and `size`, in layout order |
+| `[[return_code]]` | `name`, `value`, `since` |
 | `[[event]]` | `name`, `value`, `since`, `live`, and what `session`, `peer`, `msg`, `channel` and `code` hold, in the words of the table in section Events |
 | `[[status_flag]]` | `name`, `bit`, `since`, `live` |
 | `[[tlv]]` | `blob` ("context" or "host"), `name`, `type` (the number), `value` (a value kind), `min` and `max` (left out where there are none), `default` (text, left out where the item is required), `required` ("yes", "no" or "sometimes"), `since` |
@@ -943,6 +945,6 @@ Each kind of entry is an array of tables:
 
 - **Types** are written as in C, without the parameter name. An array size stands at the end of the type: `const uint8_t[16]` with the name `session_id` is the C parameter `const uint8_t session_id[16]`. A pointer star is part of the type.
 - **`codes`** lists every code the function can return, without the prefix: "OK" is `CALIGO_OK`, any other is `CALIGO_ERR_` plus the name. "COUNT" stands for a count of 0 or more. An empty list means that the function returns no code.
-- **`since`** is the ABI version that added the entry. **`live`** is the milestone from which it works: "day 1", "M1a", "M1b", "M2" or "Cloud alpha". For a function it is the first milestone at which it can do its work on a network. `live` does not change the header or the binding.
+- **`since`** is the ABI version that added the entry, as "major.minor". Every entry of every table has it, so a program can check that a minor version only adds. **`live`** is the milestone from which it works: "day 1", "M1a", "M1b", "M2" or "Cloud alpha". For a function it is the first milestone at which it can do its work on a network. `live` does not change the header or the binding.
 - **In the header,** constants of type `uint8_t`, `int32_t`, `uint32_t` and `size_t`, the return codes, the event kinds (`uint32_t`), the status flags (`uint32_t`, the value 1 shifted left by `bit`) and the TLV types (`uint16_t`) are all `#define`s with the entry's name.
 - **The opaque type** `caligo_ctx` is declared in the header and has no entry, because it has no layout.
