@@ -35,7 +35,9 @@ The aim is that someone who has read only this file can write a compatible decod
 | 0 | 16 | IPv6 address in network order; an IPv4 address `a.b.c.d` is written as the mapped address `::ffff:a.b.c.d` |
 | 16 | 2 | port, 1 to 65,535 |
 
-A 16-byte address without a port has the same form. A decoder refuses port 0, the address `::`, and the mapped form of `0.0.0.0`, except in the all-zero NETINFO of a client. IPv4 has this one form only: a decoder refuses `::a.b.c.d` (`::/96`) here.
+Two messages have this field: EXTEND and NETINFO. In it a decoder refuses port 0, the mapped form of `0.0.0.0`, and every address in `::/96`. That block holds `::`, `::1` and the old form `::a.b.c.d` of an IPv4 address, which has only the mapped form here. The all-zero field in the NETINFO of a client is the one exception. Because `::1` is refused, a link over loopback uses `127.0.0.1`.
+
+These refusals hold for the 18-byte field and nowhere else. BEGIN and RESOLVED carry addresses without a port, and section Streams says there which of them are malformed.
 
 **Composite keys and signatures.** A composite public key is 1,984 bytes: the ML-DSA-65 key (1,952), then the Ed25519 key (32). A composite signature is 3,373 bytes: the ML-DSA-65 signature (3,309), then the Ed25519 signature (64). This is the serialisation of `id-MLDSA65-Ed25519-SHA512` in RFC 10073.
 
@@ -236,7 +238,7 @@ The CREATE payload is unpadded. The link flags and the padding of the CREATE uni
 
 The relay end checks, in this order, and closes the circuit with the code given:
 
-1. The body is exactly 1,364 bytes and its length field (offset 50) is 1,312, else PROTOCOL. The other 1,312 bytes of the CREATE payload are passed on unchecked: if they name another relay than offset 0 does, the next relay refuses them.
+1. The body is exactly 1,364 bytes, the address and port (offset 32) are not among those that "Conventions" refuses, and the length field (offset 50) is 1,312, else PROTOCOL. The other 1,312 bytes of the CREATE payload are passed on unchecked: if they name another relay than offset 0 does, the next relay refuses them.
 2. It has carried out no EXTEND on this circuit, and has received no stream command, hub command or SENDME on it, else PROTOCOL. A circuit is built first and used afterwards.
 3. The fingerprint is not its own, and not that of the previous hop if that hop authenticated as a relay, else PROTOCOL.
 4. The fingerprint is listed in a consensus the relay currently accepts (`dir.md`), and the address and port are one of the pairs listed there for it, else REFUSED. A client therefore cannot make a relay send packets to an address of the client's choosing. `special_addr` is not applied here, because the consensus has already named the address.
@@ -315,13 +317,25 @@ A relay's proof that it holds the identity it is listed under. Only relays and d
 | 1,992 | 8 | certificate valid until, `u64` time |
 | 2,000 | 1,984 | signing key, composite public key |
 | 3,984 | 3,373 | certificate signature, composite, by the identity key |
-| 7,357 | 8 | timestamp, `u64` time on the relay's clock |
+| 7,357 | 8 | timestamp, `u64` time on the relay's clock, inside the certificate's window |
 | 7,365 | 3,373 | link signature, composite, by the signing key |
 
 - Bytes 1,984 to 7,356 (5,373 bytes) are the signing-key certificate. Other documents may carry the same 5,373 bytes.
 - The message has no version field. The labels inside both signatures carry the version (`link.md`).
 - The role byte and the TLS key that the link signature covers are not sent, because both ends know them.
-- This layout has no value that a decoder refuses by itself: it checks the size and splits the body. The checks of the times, the fingerprint and the signatures, their order and the close codes are in `link.md`.
+- **The timestamp lies in the certificate's window.** After the size, a decoder checks that valid from ≤ timestamp < valid until. Otherwise it closes the link with PROTOCOL, before any signature is checked. The rule compares three fields of the message with each other and uses no clock. If valid from is not below valid until, no timestamp passes.
+- A decoder refuses no other value in this layout by itself. The comparison of the certificate with the current time, its longest lifetime, the fingerprint, the signatures, the order of these checks and their close codes are in `link.md`.
+
+With valid from 1,000,000 and valid until 3,592,000 (30 days later), a decoder decides:
+
+| Timestamp | Result |
+|---|---|
+| 1,000,000 | accepted |
+| 3,591,999 | accepted |
+| 999,999 | PROTOCOL |
+| 3,592,000 | PROTOCOL |
+| 0 | PROTOCOL |
+| 2^64 − 1 | PROTOCOL |
 
 ## NETINFO
 
@@ -419,7 +433,8 @@ A stream is one TCP connection through an exit, one name lookup, or one director
 | 5 | host length | host | |
 
 - The body ends with the host. Fewer or more bytes close the circuit.
-- For host types 4 and 6 the host is the raw address, never text, and the family preference must equal the host type. An IPv6 host is not a mapped IPv4 address; such an address is sent with type 4.
+- For host types 4 and 6 the host is the raw address, never text, and the family preference must equal the host type.
+- **Malformed addresses.** There is one kind: host type 6 with an address in `::ffff:0:0/96`. An IPv4-mapped address is sent with type 4, and with type 6 it closes the circuit. Every other value of the 4 or 16 bytes is well-formed, `0.0.0.0`, `::`, `::1` and `::8.8.8.8` included. `special_addr` alone decides about it. If it refuses the address, the exit answers END with EXIT_POLICY and the circuit stays.
 - The preference is an order, not a filter: the exit may use the other family if the preferred one has no usable address.
 
 **Host names** in BEGIN and RESOLVE:
@@ -461,12 +476,13 @@ The initiator always sends DONE, whatever the cause, so its reason tells the exi
 |---|---|---|---|
 | 0 | 1 | status | 0 OK, 1 NOT_FOUND, 2 FAILED |
 | 1 | 1 | count | 1 to 16 with status 0, else 0 |
-| 2 + 20 × i | 16 | address number i | IPv6 form, IPv4 mapped |
+| 2 + 20 × i | 16 | address number i | any 16 bytes; an exit writes IPv4 mapped |
 | 18 + 20 × i | 4 | time to live in seconds | 300 or 3,600 |
 
 - The exit sends 300 for a real value of 300 or less and 3,600 for anything larger, so the answer does not show how long a name has been in its cache.
 - With more than 16 addresses it sends the first 16.
-- An answer that breaks the table closes the circuit. An answer with an address that `special_addr` refuses is well-formed, and that section says what happens to the address.
+- A wrong size, status, count or time to live closes the circuit.
+- **No address is malformed.** Whatever the 16 bytes are, they never close the circuit and never spoil the other addresses of the answer. The client gives each address to `special_addr`, drops it if it is refused, and otherwise uses the address that `special_addr` returns.
 
 **XOFF and XON** hold back one stream when its reader is slower than the circuit. Both have no body.
 - A receiver that holds more than 60,388 bytes (124 × 487) of a stream for its application sends XOFF. When it holds 30,194 or less again it sends XON.
@@ -542,7 +558,7 @@ Example: version 1, type 1 with the `u16` value 60, type `0x8002` with the byte 
 
 `special_addr` is the one module in `caligo-wire` that decides whether an address may be the destination of a stream. An exit without it would be a door into the network it stands in, and a client without it could be pointed at the user's own devices.
 
-**Decision.** The input is a 16-byte address, or a 4-byte IPv4 address, and a list of extra networks from the relay's configuration. The result is "refused" or the address to connect to. In this order:
+**Decision.** The input is a 16-byte address, or a 4-byte IPv4 address, and a list of extra networks from the relay's configuration. The result is "refused" or the address to connect to. Every input of 16 or 4 bytes gets one of these two results: this module knows no malformed address. In this order:
 
 1. **Unmap.** An address in `::ffff:0:0/96` (IPv4-mapped) or `::/96` (IPv4-compatible) becomes the IPv4 address in its last 4 bytes. This turns `::1` and `::` into `0.0.0.1` and `0.0.0.0`, which step 2 refuses.
 2. **IPv4.** Refuse an address in any block of the IPv4 table.
@@ -594,9 +610,24 @@ The tables hold every block that the IANA special-purpose registries (IPv4 of 20
 
 **Where it applies.**
 - **The exit, for BEGIN.** To the address of host types 4 and 6, and to every address a name resolves to. Refused addresses are dropped from the list. If none is left, the exit answers END with EXIT_POLICY.
-- **The exit, for RESOLVE.** Refused addresses are left out of RESOLVED. If the name had addresses and none is left, the status is NOT_FOUND.
+- **The exit, for RESOLVE.** Refused addresses are left out of RESOLVED. The others are written in the form that step 5 returns, IPv4 mapped. If the name had addresses and none is left, the status is NOT_FOUND.
 - **The client, for RESOLVED.** Refused addresses are dropped, whatever the exit says, so a hostile exit cannot send an application to a device in the user's home. If none is left, the lookup has failed. The addresses that a client itself makes up for `.caligo` names never come from the network and are not checked.
 - **Not to links.** A client's link to its first relay and a relay's link to another go to addresses from signed documents. On a network with IPv6 only, a client may reach its guard through a NAT64 address.
+
+**One address, three places.** What a decoder and `special_addr` together do with an address, if no extra network is configured. The last column is the check of the field alone; EXTEND then compares the address with the consensus.
+
+| Address | `special_addr` | BEGIN, host type 6 | RESOLVED, at the client | Address-and-port field |
+|---|---|---|---|---|
+| `::` | refused | END, EXIT_POLICY | dropped | refused |
+| `::1` | refused | END, EXIT_POLICY | dropped | refused |
+| `::8.8.8.8` | `8.8.8.8` | connects to `8.8.8.8` | used as `8.8.8.8` | refused |
+| `::ffff:0.0.0.0` | refused | closes the circuit | dropped | refused |
+| `::ffff:127.0.0.1` | refused | closes the circuit | dropped | accepted |
+| `::ffff:8.8.8.8` | `8.8.8.8` | closes the circuit | used as `8.8.8.8` | accepted |
+| `64:ff9b::808:808` | refused | END, EXIT_POLICY | dropped | accepted |
+| `2606:4700::1` | the same | connects to it | used | accepted |
+
+With host type 4, `0.0.0.0` and `127.0.0.1` get END with EXIT_POLICY, and the exit connects to `8.8.8.8`. A RESOLVED with status 0 and the addresses `::1` and `2606:4700::1` therefore gives the client one address, and the circuit stays open.
 
 **DNS rebinding.** A name may resolve to a public address at the check and to a private one at the connection. Three rules prevent it:
 - The exit resolves a name once per BEGIN. It connects only to addresses from that answer that passed the check, by address, never by handing the name to a function that resolves again.
@@ -650,7 +681,7 @@ These hold for every decoder in this file, and for the bodies that other files d
 
 1. **Lengths first.** A decoder checks that the bytes are there before it reads them, and checks a length field against its allowed range and against the bytes left before it uses it. It checks the size of a whole message before any field in it.
 2. **Exact sizes.** A fixed-size message has exactly its size. Bytes left over after the last field are an error, not an extension.
-3. **One encoding.** A value that could be written in two ways has one allowed form. The other is refused, not repaired.
+3. **One encoding.** A value that could be written in two ways has one allowed form. The other is refused, not repaired. Addresses in RESOLVED, and `::a.b.c.d` in BEGIN, are the exception: `special_addr` unmaps them.
 4. **No memory on promise.** No allocation is sized by a length field that has not been checked, and none is larger than the maximum given here. Memory grows with the bytes that have arrived.
 5. **Unknown is refused.** Unknown commands, link message types, flags, enumeration values and versions are errors. The exceptions are few and written where they apply: a circuit close code (NONE), an END reason (MISC), a TLV type with bit 15 set (skipped), and the padding of a cell (ignored).
 6. **Reserved bits** are 0 when sent and refused when not 0.
@@ -684,4 +715,4 @@ These hold for every decoder in this file, and for the bodies that other files d
 | a frame or RO chunk inside a valid end-to-end packet | the session with that peer ends |
 | a TLV blob | the blob is refused |
 
-**Test vectors.** Vectors for these layouts are in `vectors/wire/`, in the format of `vectors/schema/vector.schema.md`. For every layout they hold at least one accepted message and one refused message per rule.
+**Test vectors.** Vectors for these layouts are in `vectors/wire/`, in the format of `vectors/schema/vector.schema.md`. For every layout they hold at least one accepted message and one refused message per rule. They include every row of the timestamp table in "LINK_AUTH" and of the address table in "special_addr".
