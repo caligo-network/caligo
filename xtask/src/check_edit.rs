@@ -337,13 +337,7 @@ fn inspect(top: &Path, scope: &Scope) -> Vec<Finding> {
     }
     add(ast_grep(top, files));
     add(manifests(top, files));
-    let touches_unsafe = |file: &String| {
-        file == "docs/unsafe-ledger.md"
-            || Path::new(file)
-                .extension()
-                .is_some_and(|extension| extension == "rs")
-    };
-    if files.iter().any(touches_unsafe) {
+    if files.iter().any(|file| unsafe_ledger::reads(file)) {
         add(unsafe_ledger::audit(top));
     }
     findings.sort();

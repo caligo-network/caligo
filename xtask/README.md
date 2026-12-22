@@ -14,7 +14,7 @@ Runs every gate and prints a table: fmt, clippy, nextest, cargo-deny, the ast-gr
 
 The live checker. With a file it checks that file and prints findings on stdout. With `--hook` it reads a hook payload on stdin: an edit checks the edited file, a stop checks every file that differs from the merge base with `main`. Without either it does what a stop does.
 
-It runs clippy on the crate of the file, the ast-grep rules, cargo-deny and the SDK graph rules for a manifest, and the unsafe ledger for a Rust file or the ledger. The rules are in `checks/`. A run stops at the memory limit (6 GiB unless given), after 100 seconds for an edit and after 150 seconds for a stop; both are findings. A stop leaves its findings in `open-findings.json` in the target folder until they are fixed.
+It runs clippy on the crate of the file, the ast-grep rules, cargo-deny and the SDK graph rules for a manifest, and the unsafe ledger for a Rust file, a `Cargo.toml` or the ledger. The rules are in `checks/`. A run stops at the memory limit (6 GiB unless given), after 100 seconds for an edit and after 150 seconds for a stop; both are findings. A stop leaves its findings in `open-findings.json` in the target folder until they are fixed.
 
 `check-incomplete` means that the build stopped in another file before the edited one was fully checked. `outside-checkout` means that the edited file belongs to another checkout, which this run cannot see.
 
@@ -44,9 +44,11 @@ Compares every `unsafe` block of `caligo-ffi` with `docs/unsafe-ledger.md`. A ro
 
 **The Miri run decides.** This gate reads source text. It is the fast first check, and it cannot know every reason why a test does not run, such as a file that no `mod` line includes. The Miri step of `ci --merge` compares each row with the tests that Miri reports as ok, and that comparison is the proof that a block has a Miri test.
 
-Both compare full test paths, such as `tests::reads` for `reads` in `mod tests` of `src/lib.rs`, and `reads` for a test at the top of `tests/abi.rs`. If two tests have the same path, both must run.
+Both compare full test paths, such as `tests::reads` for `reads` in `mod tests` of `src/lib.rs`, and `reads` for a test at the top of `tests/abi.rs` or of `tests/abi/main.rs`. Miri does not print the file of a test. So a row whose path belongs to tests in more than one file is `miri-test-ambiguous`, because one of them could hide that the other did not run. Rename one of them.
 
-The named test must not be ignored and must be under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. A `cfg_attr` that holds `ignore`, `cfg` or `cfg_attr` counts as a `cfg`, whatever its condition. The only use of `miri` allowed in `caligo-ffi` is exactly `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`. `#[path]` and `include!` are refused in `caligo-ffi` as `hidden-source`, because the gate finds code by its file name.
+The named test must not be ignored and must be under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. A `cfg_attr` that holds `ignore`, `cfg` or `cfg_attr` counts as a `cfg`, whatever its condition. The only use of `miri` allowed in `caligo-ffi` is exactly `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`.
+
+The gate finds code by its file name, so what brings in other files is `hidden-source` in every crate: a `#[path]` attribute, any use of the name `include`, and a target `path` or `build` script in a `Cargo.toml` that does not end in `.rs`. `vectors/external/` is not ours and is skipped. A raw name such as `r#path` counts as `path`. `r#unsafe` is a plain name and starts no block.
 
 ## comment-scan `<path>...`
 

@@ -2,7 +2,7 @@ use crate::lexer::{self, Kind, Language, Token};
 use crate::report::{Failure, Finding, Outcome, done, finding, say};
 use crate::{tables, tools};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const LEDGER: &str = "docs/unsafe-ledger.md";
@@ -10,6 +10,16 @@ const CRATE: &str = "crates/caligo-ffi/";
 const SKIPS_MIRI: [&[u8]; 6] = [b"[", b"cfg_attr", b"(", b"miri", b",", b"ignore"];
 const SWITCHES: [&[u8]; 3] = [b"ignore", b"cfg", b"cfg_attr"];
 const ONLY_TESTS: [&[u8]; 5] = [b"[", b"cfg", b"(", b"test", b")"];
+const COMPARED: [&[u8]; 7] = [
+    b"cfg",
+    b"cfg_attr",
+    b"ignore",
+    b"include",
+    b"miri",
+    b"path",
+    b"test",
+];
+const TARGETS: [&str; 5] = ["lib", "bin", "test", "example", "bench"];
 
 struct Block {
     file: String,
@@ -66,16 +76,32 @@ pub fn audit(top: &Path) -> Result<Vec<Finding>, Failure> {
     read_all(top).map(|audit| audit.findings)
 }
 
+pub fn reads(file: &str) -> bool {
+    file == LEDGER || is_rust(file) || is_manifest(file)
+}
+
+fn is_rust(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .is_some_and(|extension| extension == "rs")
+}
+
+fn is_manifest(file: &str) -> bool {
+    file == "Cargo.toml" || file.ends_with("/Cargo.toml")
+}
+
 fn read_all(top: &Path) -> Result<Audit, Failure> {
     let mut findings = Vec::new();
     let mut ours = Source::default();
     let mut seen = 0;
     for file in tools::everything(top)? {
-        if !Path::new(&file)
-            .extension()
-            .is_some_and(|extension| extension == "rs")
-            || file.starts_with("vectors/external/")
-        {
+        if file.starts_with("vectors/external/") {
+            continue;
+        }
+        if is_manifest(&file) {
+            findings.extend(hidden_targets(&file, &tools::read_toml(top, &file)?));
+        }
+        if !is_rust(&file) {
             continue;
         }
         let source = tools::read(top, &file)?;
@@ -104,6 +130,7 @@ fn read_all(top: &Path) -> Result<Audit, Failure> {
                 "write safe code",
             )
         }));
+        ours.elsewhere.append(&mut other.elsewhere);
     }
     if seen == 0 {
         return Err(Failure::Tool(format!("git lists no Rust file in {CRATE}")));
@@ -126,6 +153,28 @@ fn read_all(top: &Path) -> Result<Audit, Failure> {
         blocks: ours.blocks.len(),
         rows: rows.len(),
     })
+}
+
+fn hidden_targets(file: &str, manifest: &toml::Table) -> Vec<Finding> {
+    let build = manifest
+        .get("package")
+        .and_then(|package| package.get("build"));
+    TARGETS
+        .iter()
+        .filter_map(|kind| manifest.get(*kind))
+        .flat_map(|targets| match targets {
+            toml::Value::Array(list) => list.as_slice(),
+            one => std::slice::from_ref(one),
+        })
+        .filter_map(|target| target.get("path"))
+        .chain(build)
+        .filter_map(toml::Value::as_str)
+        .filter(|path| !is_rust(path))
+        .map(|path| {
+            let why = format!("the target file {path} does not end in .rs, so this gate skips it");
+            finding(file, 0, "hidden-source", why, "give the file an .rs name")
+        })
+        .collect()
 }
 
 fn ledger(top: &Path) -> Result<(Rows, Rows), Failure> {
@@ -220,13 +269,19 @@ fn compare_blocks(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
             let why = format!("the row {place} states no invariant");
             findings.push(finding(LEDGER, 0, "ledger-row-empty", why, "state it"));
         }
-        let mut named = ours
+        let named: Vec<&Test> = ours
             .tests
             .iter()
             .filter(|test| test.path == cell(row, 3))
-            .peekable();
-        let runs = named.peek().is_some()
-            && named.all(|test| {
+            .collect();
+        let files: BTreeSet<&str> = named.iter().map(|test| test.file.as_str()).collect();
+        if files.len() > 1 {
+            let why = format!("the row {place} names a test path that more than one file has");
+            let fix = "rename one of the tests, because Miri does not print the file of a test";
+            findings.push(finding(LEDGER, 0, "miri-test-ambiguous", why, fix));
+        }
+        let runs = !named.is_empty()
+            && named.iter().all(|test| {
                 let skipped = test.without_miri || test.ignored || test.conditional;
                 !skipped && !ours.in_conditional_module(&test.path)
             });
@@ -296,12 +351,21 @@ fn module_of(file: &str) -> Vec<&str> {
     let mut parts: Vec<&str> = inside.trim_end_matches(".rs").split('/').skip(1).collect();
     let is_root = match parts.as_slice() {
         [name] => inside.starts_with("tests/") || matches!(*name, "lib" | "main"),
+        [_, "main"] => inside.starts_with("tests/"),
         _ => false,
     };
-    if is_root || parts.last() == Some(&"mod") {
+    if is_root {
+        parts.clear();
+    } else if parts.last() == Some(&"mod") {
         parts.pop();
     }
     parts
+}
+
+fn plain(word: &[u8]) -> &[u8] {
+    word.strip_prefix(b"r#")
+        .filter(|name| COMPARED.contains(name))
+        .unwrap_or(word)
 }
 
 fn path_of(file: &str, frames: &[Frame], name: &[u8]) -> String {
@@ -316,7 +380,7 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
     let code: Vec<(&[u8], &Token)> = tokens
         .iter()
         .filter(|token| token.kind != Kind::Comment)
-        .map(|token| (token.bytes(source), token))
+        .map(|token| (plain(token.bytes(source)), token))
         .collect();
     let word = |place: usize| code.get(place).map_or(&b""[..], |(bytes, _)| *bytes);
     let mut frames = vec![Frame::default()];
@@ -534,8 +598,118 @@ mod tests {
             ("src/b/lib.rs", "b::lib::a"),
             ("tests/b.rs", "a"),
             ("tests/b/mod.rs", "b::a"),
+            ("tests/b/main.rs", "a"),
+            ("tests/b/c/main.rs", "b::c::main::a"),
+            ("src/b/main.rs", "b::main::a"),
         ] {
             assert_eq!(path_of(&format!("{CRATE}{file}"), &[], b"a"), path);
+        }
+    }
+
+    #[test]
+    fn a_raw_keyword_is_a_plain_name() {
+        let found = read("fn a() { let b = r#unsafe { c: 1 }; } #[r#test] fn r#try() {}");
+        assert!(found.blocks.is_empty());
+        let paths: Vec<&str> = found.tests.iter().map(|test| test.path.as_str()).collect();
+        assert_eq!(paths, ["r#try"]);
+    }
+
+    struct Checkout(std::path::PathBuf);
+
+    impl Drop for Checkout {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    impl Checkout {
+        fn new(name: &str) -> Self {
+            let folder = format!("caligo-{name}-{}", std::process::id());
+            let checkout = Self(std::env::temp_dir().join(folder));
+            checkout.write("crates/caligo-ffi/src/lib.rs", BLOCK);
+            let ledger = format!(
+                "## Unsafe blocks\n\n| File | Function | Invariant | Miri test |\n|---|---|---|---|\n{ROW}\n\
+                 ## Tests Miri does not run\n\n| File | Test | Reason |\n|---|---|---|\n"
+            );
+            checkout.write(LEDGER, &ledger);
+            tools::text(&checkout.0, "git", &["init", "--quiet"]).unwrap();
+            checkout
+        }
+
+        fn write(&self, file: &str, text: &str) {
+            tools::write(&self.0.join(file), text.as_bytes()).unwrap();
+        }
+
+        fn found(&self) -> Vec<(String, String)> {
+            let findings = audit(&self.0).unwrap();
+            findings
+                .into_iter()
+                .map(|found| (found.file, found.rule))
+                .collect()
+        }
+    }
+
+    const BLOCK: &str = "pub fn read() { unsafe { b() } }\n";
+    const ROW: &str = "| crates/caligo-ffi/src/lib.rs | read | b has no contract | reads |\n";
+
+    #[test]
+    fn selftest_a_test_path_in_two_files_is_a_finding() {
+        let checkout = Checkout::new("two-files");
+        let test = "#[test]\nfn reads() {}\n";
+        checkout.write("crates/caligo-ffi/tests/abi/main.rs", test);
+        assert!(checkout.found().is_empty());
+        checkout.write("crates/caligo-ffi/tests/other.rs", test);
+        let ambiguous = (LEDGER.to_owned(), "miri-test-ambiguous".to_owned());
+        assert_eq!(checkout.found(), [ambiguous]);
+        checkout.write("crates/caligo-ffi/tests/other.rs", "#[test]\nfn b() {}\n");
+        assert!(checkout.found().is_empty());
+    }
+
+    #[test]
+    fn selftest_source_without_an_rs_name_is_a_finding() {
+        let ffi = "crates/caligo-ffi/src/raw.rs";
+        let relay = "crates/caligo-relay/src/lib.rs";
+        let manifest = "crates/caligo-ffi/Cargo.toml";
+        let checkout = Checkout::new("rs-name");
+        checkout.write("crates/caligo-ffi/tests/abi.rs", "#[test]\nfn reads() {}\n");
+        checkout.write("crates/caligo-ffi/src/raw.inc", BLOCK);
+        checkout.write("crates/caligo-relay/src/raw.inc", BLOCK);
+        for (file, planted, clean) in [
+            (ffi, "#[r#path = \"raw.inc\"]\npub mod raw;\n", "mod a {}\n"),
+            (ffi, "r#include!(\"raw.inc\");\n", "mod a {}\n"),
+            (relay, "#[path = \"raw.inc\"]\npub mod raw;\n", "mod a {}\n"),
+            (relay, "include!(\"raw.inc\");\n", "mod a {}\n"),
+            (
+                manifest,
+                "[lib]\npath = \"src/lib.inc\"\n",
+                "[lib]\npath = \"src/lib.rs\"\n",
+            ),
+            (
+                "fuzz/Cargo.toml",
+                "[[bin]]\npath = \"a.rs\"\n\n[[bin]]\npath = \"b\"\n",
+                "[dependencies]\na = { path = \"../a\" }\n",
+            ),
+            (
+                "Cargo.toml",
+                "[package]\nbuild = \"build.inc\"\n",
+                "[package]\nbuild = false\n",
+            ),
+        ] {
+            checkout.write(file, planted);
+            let hidden = (file.to_owned(), "hidden-source".to_owned());
+            assert_eq!(checkout.found(), [hidden], "{planted}");
+            checkout.write(file, clean);
+            assert!(checkout.found().is_empty(), "{clean}");
+        }
+    }
+
+    #[test]
+    fn an_edit_of_each_input_runs_the_gate() {
+        for file in [LEDGER, "xtask/src/main.rs", "Cargo.toml", "fuzz/Cargo.toml"] {
+            assert!(reads(file), "{file}");
+        }
+        for file in ["Cargo.lock", "README.md", "a/NotCargo.toml"] {
+            assert!(!reads(file), "{file}");
         }
     }
 
@@ -546,6 +720,9 @@ mod tests {
             "#[cfg_attr(unix, path = \"b.rs\")] mod a;",
             "mod a { #![path = \"b\"] mod c; }",
             "include!(\"b.inc\");",
+            "#[r#path = \"b.inc\"] mod a;",
+            "#[r#cfg_attr(unix, r#path = \"b.inc\")] mod a;",
+            "r#include!(\"b.inc\");",
         ] {
             assert_eq!(read(source).elsewhere.len(), 1, "{source}");
         }
@@ -594,6 +771,7 @@ test a::printed ... ok
             "fn a() { if cfg!(miri) { return; } }",
             "#[cfg_attr(miri, path = \"b.rs\")] mod a;",
             "#[cfg_attr(miri, ignore, cfg(windows))] mod a { #[test] fn b() {} }",
+            "#[r#cfg(not(r#miri))] mod a;",
         ] {
             assert_eq!(read(source).miri.len(), 1, "{source}");
         }
