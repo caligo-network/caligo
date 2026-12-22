@@ -157,7 +157,7 @@ Nothing in Caligo uses `KH`. Its place stays reserved so that the layout is the 
 - `<purpose>` holds lower-case letters, digits and hyphens. The sequence `-v<digit>` occurs once in a label, at its end, so no label is the beginning of another.
 - The digit is the version byte that every signed or hashed message carries.
 - A signed message, and the input of a plain hash, starts with the raw label. Fixed-length fields follow in the order the spec gives. A field of variable length goes in as `LP(field)`.
-- A new purpose, a new field, a new order or a new length means a new label.
+- A new purpose, a new field, a new order or a new length means a new label. This holds from the first code or published vector on that uses the label. Until then no older message exists that could be confused with the new one, and a spec may still change the message under the same label. `caligo-link-auth-v1` got its field `peer` in this way.
 - Each label is defined in one spec.
 
 **Labels of this spec.** `PROTOID` is `"caligo-circuit-v1"`, 17 bytes. The tweaks are `PROTOID`, a colon and a name, as in proposal 332:
