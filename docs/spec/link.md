@@ -357,27 +357,36 @@ This section lists what the model of LINK_AUTH has to show. Nothing here is prov
 | `RevealTLS(ID)`, `RevealSigning(ID)`, `RevealIdentity(ID)` | The attacker learns the TLS, signing or identity key |
 | `Ed25519Broken`, `MLDSABroken`, `X25519Broken`, `MLKEMBroken` | From here on the attacker can forge with, or open, that primitive |
 
-"`ID` is clean" means that neither `RevealSigning(ID)` nor `RevealIdentity(ID)` has happened so far.
+Three conditions limit what the attacker has done. The first two look at the trace before the accept event of the lemma, the third at the whole trace:
+
+- **`ID` is clean:** neither `RevealSigning(ID)` nor `RevealIdentity(ID)` has happened before the accept.
+- **Signatures hold:** `Ed25519Broken` and `MLDSABroken` have not both happened before the accept. One of them may have.
+- **Key exchange holds:** `X25519Broken` and `MLKEMBroken` do not both happen anywhere in the trace, before or after the accept. One of them may. Recorded traffic can be opened later, so the time does not matter.
+
+A lemma holds under exactly the conditions that its statement names. One that names none holds whatever is revealed or broken. The ephemeral keys of honest endpoints are never revealed in this model.
 
 **Lemmas.** The names are the ones that `models/expected/link_auth.toml` lists.
 
 | Lemma | Statement |
 |---|---|
 | `la_executable` | There is a trace with `AcceptResponder`, `AcceptInitiator` and `AppSend` on one relay link, and one with `AcceptResponder` and `AppSend` on a client link, with no reveal and nothing broken |
-| `la_responder_authentication` | Injective agreement: each `AcceptResponder(c, ID, e, tk, ts)` with a clean `ID` has its own earlier `Sign(ID, 1, e, tk, ts)` with the same values |
-| `la_initiator_authentication` | Injective agreement: each `AcceptInitiator(c, IDr, ID, e, tk, ts)` with a clean `ID` has its own earlier `Sign(ID, 2, e, tk, ts)` with the same values |
-| `la_mutual_agreement` | If `AcceptInitiator(c, IDr, ID, e, tk, ts)` happens and `ID` and `IDr` are clean, then `ID` had an earlier `AcceptResponder` for `IDr` with the same `e` and `tk` |
-| `la_no_middleman` | If `AcceptResponder(c, ID, e, tk, ts)` happens with a clean `ID`, then the attacker never knows `e` or the traffic keys of `c`, also when `RevealTLS(ID)` came first, and also when `ID` is revealed later |
-| `la_no_reflection` | No endpoint accepts a LINK_AUTH that it signed itself, and no signature made with one role is accepted for the other |
+| `la_responder_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptResponder(c, ID, e, tk, ts)` has its own earlier `Sign(ID, 1, e, tk, ts)` with the same values |
+| `la_initiator_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptInitiator(c, IDr, ID, e, tk, ts)` has its own earlier `Sign(ID, 2, e, tk, ts)` with the same values |
+| `la_mutual_agreement` | If `AcceptInitiator(c, IDr, ID, e, tk, ts)` happens, `ID` and `IDr` are clean, signatures hold and key exchange holds, then `ID` had an earlier `AcceptResponder` for `IDr` with the same `e` and `tk` |
+| `la_no_middleman` | If `AcceptResponder(c, ID, e, tk, ts)` happens, `ID` is clean, signatures hold and key exchange holds, then the attacker never knows `e` or the traffic keys of `c`, also when `RevealTLS(ID)` came first, and also when `ID` is revealed later |
+| `la_no_reflection` | No endpoint accepts a LINK_AUTH that it signed itself. If `ID` is clean and signatures hold, no signature that `ID` made with one role is accepted for the other |
 | `la_no_payload_before_auth` | Each `AppSend(c)` of an initiator comes after an `AcceptResponder` on `c`. Each `CircuitRead(c)` that a responder counts as coming from relay `ID` comes after an `AcceptInitiator` for `ID` on `c` |
 | `la_exporter_unique` | Two different connections of honest endpoints that are not the two ends of one connection never have the same `e` |
-| `la_label_separation` | No signature that a signing key made for another label is accepted as a LINK_AUTH, and no LINK_AUTH signature is accepted for another label |
-| `la_hybrid_authentication` | `la_responder_authentication` and `la_no_middleman` hold when `Ed25519Broken` and `X25519Broken` hold from the start, and also when `MLDSABroken` and `MLKEMBroken` do |
+| `la_label_separation` | If `ID` is clean and signatures hold, no signature that the signing key of `ID` made for another label is accepted as a LINK_AUTH, and no LINK_AUTH signature of `ID` is accepted for another label |
+| `la_hybrid_authentication` | `la_responder_authentication` and `la_no_middleman` hold in two cases. Classical half broken: `Ed25519Broken` and `X25519Broken` happen at the start, `MLDSABroken` does not happen before the accept, and `MLKEMBroken` never happens. Post-quantum half broken: `MLDSABroken` and `MLKEMBroken` happen at the start, `Ed25519Broken` does not happen before the accept, and `X25519Broken` never happens. `ID` is clean in both |
 
 `la_no_middleman` is the reason for signing on every connection: a stolen 24-hour TLS key is useless, and an attacker who breaks elliptic curves during the handshake still cannot pose as a guard.
 
+`la_mutual_agreement` needs the key exchange because the initiator's signature does not name the responder. If both halves were broken, a dishonest relay that the initiator wanted to reach could pass the connection on to `IDr` and replace the LINK_AUTH of `IDr` by its own over the same `e` and `tk`. `IDr` would then accept an initiator that had accepted another relay.
+
 **Not claimed.**
 
+- Once both halves of the signature are broken, nothing is claimed about who the peer is. Once both halves of the key exchange are broken, nothing is claimed about secrecy, or about which responder a relay had accepted.
 - LINK_AUTH does not hide that a host is a Caligo relay. Anyone who connects receives its identity.
 - It proves which relay the peer is, not that the relay is honest.
 - The first flight looks the same for every Caligo client. It does not look like a browser's.
