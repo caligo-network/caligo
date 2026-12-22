@@ -30,7 +30,7 @@ The port number can be changed in the configuration. The address cannot leave lo
 
 `caligod` does not know which user or program opened a connection. Every program on the machine can use the port. SOCKS-only mode has no kill switch: a program that does not use the port, or that falls back to a direct connection, is not protected.
 
-The daemon reads each message in full by its own length fields before it acts, and never reads past the end of the request until it has sent a success reply. Bytes that a client sends early stay in the kernel's socket buffer.
+The daemon reads each message in full by its own length fields before it acts, with one exception. It judges the first byte of the greeting, the first byte of the username and password message and the first 4 bytes of the request as soon as they are there, and does not wait for the rest if they are refused: the length of a message of another version or address type is not known. It never reads past the end of the request until it has sent a success reply. Bytes that a client sends early stay in the kernel's socket buffer.
 
 ## Greeting
 
@@ -97,7 +97,7 @@ CONNECT (`0x01`) is the only command.
 4. A name whose last label is `caligo`, `onion`, `alt`, `local` or `localhost` is refused with `0x04`. Such a name means nothing to an exit, and an exit must never see one. Day 1 cannot reach .caligo services.
 5. The name must satisfy the rules for host names in `docs/spec/wire.md`, section Streams. If it does not, the reply is `0x01`. Those rules refuse numeric names such as `127.1`, which some resolvers read as addresses.
 
-The family preference in BEGIN is IPv4, except for an IPv6 literal, where it is IPv6. Port 0 is refused with `0x01`.
+The family preference in BEGIN follows the host type that is sent: 6 for host type IPv6, and 4 for host type IPv4 and for a name. An IPv4-mapped literal such as `::ffff:8.8.8.8` is sent as host type IPv4, so its preference is 4. Port 0 is refused with `0x01`.
 
 **Reply**, daemon to client, always 10 bytes:
 
@@ -159,7 +159,7 @@ A refusal is a 10-byte reply with a non-zero code, after which the daemon closes
 | First byte of the greeting is not `0x05` | none, closed |
 | No acceptable method | `0x05 0xFF`, closed |
 | Wrong version in the username and password message | `0x01 0x01`, closed |
-| The connection ends, or 30 s pass, before the request is complete | none, closed |
+| The connection ends, or 30 s pass, before the request is complete, and the bytes that are judged early (section Listener) are good | none, closed |
 | Version in the request is not `0x05`, or the reserved byte is not `0x00` | `0x01` |
 | BIND (`0x02`) or UDP ASSOCIATE (`0x03`) | `0x07` |
 | RESOLVE (`0xF0`) or RESOLVE_PTR (`0xF1`), Tor's extensions that ask the proxy to resolve a name | `0x07` |
@@ -169,7 +169,7 @@ A refusal is a 10-byte reply with a non-zero code, after which the daemon closes
 | A name whose last label is `caligo`, `onion`, `alt`, `local` or `localhost` | `0x04` |
 | No consensus yet, or no free isolation key | `0x01` |
 
-The daemon checks version, reserved byte, command and address type in that order, on the first 4 bytes, and answers the first fault it finds.
+The daemon checks version, reserved byte, command and address type in that order, on the first 4 bytes, as soon as these have arrived, and answers the first fault it finds. A client that sends `05 02 00 01` and waits therefore gets `0x07` at once.
 
 **Requests for local resolution are refused.** That is what the RESOLVE and RESOLVE_PTR rows mean: the port never hands an address back for a name, so no program can use it to get an address and then connect outside Caligo. The opposite case cannot be seen from here. A program that resolves a name itself and then asks for the address has already leaked the name to its own resolver, and its request looks like any other address. Programs must be set to pass the name: `curl --socks5-hostname`, never `curl --socks5`, and `socks5_remote_dns` in Firefox-based browsers.
 

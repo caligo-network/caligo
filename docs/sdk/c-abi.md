@@ -26,8 +26,8 @@ Defined elsewhere:
 4. **Handles are not wire ids.** A handle never equals or reveals a session id, slot or peer id on the wire, and it is not the same on two machines. A game that needs a common name for a player sends one itself. The only wire id a game sees is the 16-byte session id, which the host reads from SESSION_OPEN and which a player passes to `caligo_ticket_request`.
 5. **Buffers.** The caller owns every buffer it passes, in both directions. The library reads or writes it only during the call and keeps no pointer to it. No pointer into the library's memory is ever handed out. An input buffer must not overlap an output buffer.
 6. **Pointers.** An output pointer must not be NULL. An input pointer may be NULL only if its length is 0, and a function that needs data then returns INVALID_ARG. Alignment must fit the type.
-7. **Outputs on failure.** When a call fails with a valid output pointer, the output is 0 (NULL for a context, all bytes 0 for a struct). The one exception is `out_len` after TOO_BIG.
-8. **Checks.** A call checks in this order and returns the first failure: the context, a panicked context (PANICKED), pointers and arguments (INVALID_ARG), sizes (TOO_BIG), the feature (UNAVAILABLE), bootstrap (NOT_BOOTSTRAPPED), what only the consensus can answer (first a session budget over the maximum, INVALID_ARG, then G1 without G1_AVAILABLE, UNAVAILABLE), the session (CLOSED, then BAD_STATE), the peer (NO_PEER), limits (WOULD_BLOCK), memory (NO_MEMORY). `caligo_ctx_new` has its own order, given with the function.
+7. **Outputs on failure.** When a call fails, a valid output pointer to one value or one struct gets 0 (NULL for a context, all bytes 0 for a struct). The one exception is `out_len` after TOO_BIG. The event array of `caligo_poll` and the byte buffers of `caligo_msg_read` and `caligo_last_error` are not touched by a call that fails.
+8. **Checks.** A call checks in this order and returns the first failure: the context, a panicked context (PANICKED), pointers and arguments (INVALID_ARG), sizes (TOO_BIG), the feature (UNAVAILABLE), bootstrap (NOT_BOOTSTRAPPED), what only the consensus can answer, which concerns `caligo_host_open` alone (first a session budget over the maximum, INVALID_ARG, then G1 without G1_AVAILABLE, UNAVAILABLE), the session (CLOSED, then BAD_STATE), the peer (NO_PEER), limits (WOULD_BLOCK), memory (NO_MEMORY). `caligo_ctx_new` has its own order, given with the function.
 9. **After an error.** A call that fails has changed nothing, except that it set the last error text. The same call may be made again at once. PANICKED is the only error that ends a context. Each function below says what a second call does.
 10. **Two kinds of failure.** The return value says whether the library accepted the call. What the network does later arrives as an event. An accepted operation or session always ends with exactly one closing event (section Events).
 
@@ -51,7 +51,7 @@ Functions that return `int32_t` return `CALIGO_OK` or one of the negative codes.
 | `CALIGO_ERR_UNAVAILABLE` | -11 | The feature, network or service is not there: a part that is not live yet, G1 in a pool that is not diverse or on a studio-run host, a network this build refuses, admission that refuses or does not answer. |
 | `CALIGO_ERR_VERIFY_FAILED` | -12 | A file of the package does not match the Caligo log. Only `caligo_verify_package` returns it. |
 | `CALIGO_ERR_POOL_TOO_SMALL` | -13 | No pool of relays for E or for the meeting relay passes the caps after filtering (`docs/spec/path.md`, section Pool size). Only in SESSION_CLOSED. |
-| `CALIGO_ERR_CLASH` | -14 | This player's E is too close to the host's E, and so is the backup E. Only in SESSION_CLOSED. |
+| `CALIGO_ERR_CLASH` | -14 | This context's E is too close to the host's E, in a mesh to the E of any other peer, or to the meeting relay, and so is the backup E. Only in SESSION_CLOSED. |
 
 A later minor version may add codes. A game treats an unknown negative code as a failure that is not worth a retry.
 
@@ -221,7 +221,7 @@ int32_t caligo_ctx_new(const uint8_t *cfg, size_t cfg_len, caligo_ctx **out);
 
 Creates a context from a context configuration (section Configuration), starts its two threads and begins to bootstrap. It returns before the network is reached. BOOTSTRAPPED follows.
 
-- **Thread:** any. It opens files of the SDK store and starts threads, so it can take some milliseconds. It never waits for the network.
+- **Thread:** any. It opens files of the SDK store and starts threads, which normally takes some milliseconds. If another process holds the lock of the store, it waits for up to 1 s. A game therefore calls it from a thread that draws no frames, or while it loads. It never waits for the network.
 - **Buffers:** the caller owns `cfg`. `out` receives the token, which the caller must give to `caligo_ctx_free`.
 - **Order of checks:** pointers, size, the blob's version byte, `CALIGO_CFG_ABI_VERSION`, the rest of the blob, the feature, the store, the threads. The ABI version is read before any other item, so a caller that is too new gets ABI_MISMATCH and not a complaint about an item that this library does not know.
 
@@ -448,15 +448,15 @@ Joins a session with a ticket. `ticket` is the exact message of a TICKET_READY e
 | OK | accepted; `session` holds the handle. SESSION_OPEN follows, or SESSION_CLOSED if it fails |
 | INVALID_ARG | bad token, NULL, or `len` is 0 |
 | TOO_BIG | `len` is over `CALIGO_TICKET_MAX` |
-| UNAVAILABLE | the region class is not known; after the bootstrap check, also if the lane is G1 and G1_AVAILABLE is not set |
+| UNAVAILABLE | the region class is not known |
 | NOT_BOOTSTRAPPED | BOOTSTRAPPED has not been raised |
 | WOULD_BLOCK | `CALIGO_SESSIONS_MAX` sessions are live |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
-The ticket's content is checked on the `caligo-crypto` thread, not in the call. A ticket that does not verify, or that belongs to another context, ends in SESSION_CLOSED with INVALID_ARG.
+The ticket's content is checked on the `caligo-crypto` thread, not in the call. A ticket that does not verify, or that belongs to another context, ends in SESSION_CLOSED with INVALID_ARG. In lane G1 this check also decides whether the session allows G1, by its host kind and by the pool from which its meeting relay was drawn (`docs/spec/hub.md`, section G1 and the host kind). If not, the session ends in SESSION_CLOSED with UNAVAILABLE. The flag G1_AVAILABLE plays no part in a join, because the session can belong to another region class than this client.
 
-- **Again:** a ticket works for one call. A second join with the same ticket is accepted and ends in SESSION_CLOSED with INVALID_ARG. To join again after SESSION_CLOSED, ask for a new ticket. While the session is open, the library uses the ticket again by itself if the circuit is lost (section Threading).
+- **Again:** a ticket works for one call. A second join with the same ticket is accepted and ends in SESSION_CLOSED with INVALID_ARG. To join again after SESSION_CLOSED, ask for a new ticket. If another player has taken the place in the ticket before the join, the library gets one new ticket by itself and goes on with it (`docs/spec/hub.md`, section HUB_JOIN). While the session is open, the library uses the ticket again by itself if the circuit is lost (section Threading).
 
 ### caligo_send
 
@@ -531,7 +531,7 @@ Reads the context's status (section Status flags). It works before bootstrap.
 int32_t caligo_kick(caligo_ctx *ctx, uint64_t session, uint64_t peer, int32_t reason);
 ```
 
-Removes a peer from a session. Only the host can do it, in a star and in a mesh. `reason` is a number of 1 or more that the game chooses. The peer sees it as `code` of its SESSION_CLOSED. This context gets PEER_LEFT with the same number. Messages that are still queued for the peer are dropped.
+Removes a peer from a session. Only the host can do it, in a star and in a mesh. `reason` is a number of 1 or more that the game chooses. The peer sees it as `code` of its SESSION_CLOSED, or CLOSED if the message with the number is lost. This context gets PEER_LEFT with the same number. The other peers of a mesh do not learn the number (PEER_LEFT in section Events). Messages that are still queued for the peer are dropped.
 
 - **Thread:** any. **Buffers:** none.
 
@@ -573,6 +573,12 @@ int32_t caligo_vs_input(caligo_ctx *ctx, uint64_t session, uint32_t tick, const 
 
 Adds this player's input of one tick to the signed input chain of a verified session. `len` may be 0 for a tick without input.
 
+**A peer that is behind does not hold up the others.** Inputs are not charged to the send queue. The library keeps every input until each of the other peers has acknowledged it or has left, and sends each peer the inputs it lacks, in order. So a peer that was behind catches up from the kept inputs. The inputs that one peer lacks, the new one included, add up to at most `CALIGO_SEND_PEER_MAX`, each with its length plus `CALIGO_MESSAGE_CHARGE`. They are kept once for all peers, so this is the limit for a session as well. For a new input:
+
+- If it fits for every other peer, it is accepted.
+- If it fits for some of them, it is accepted, and the library ends its session with each of the others, as after an error in `docs/spec/game.md`, section Framing. This context gets PEER_LEFT with CLOSED for each of them.
+- If it fits for none, the call returns WOULD_BLOCK, and nothing changes for any peer. With several peers it is then more likely that this machine's own connection was lost.
+
 - **Thread:** any. **Buffers:** the caller owns `input`. The bytes are copied before the call returns.
 
 | Code | When |
@@ -583,7 +589,7 @@ Adds this player's input of one tick to the signed input chain of a verified ses
 | UNAVAILABLE | verified sessions are not live (before M2) |
 | CLOSED | the session is not live |
 | BAD_STATE | the session has not raised SESSION_OPEN yet, is not a verified session, or `tick` is not above the last tick of the chain |
-| WOULD_BLOCK | the send queue has no room for it to at least one other peer (section Threading) |
+| WOULD_BLOCK | it does not fit for any other peer (above) |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
@@ -595,7 +601,7 @@ Adds this player's input of one tick to the signed input chain of a verified ses
 int32_t caligo_vs_checkpoint(caligo_ctx *ctx, uint64_t session, uint32_t tick, const uint8_t hash[32]);
 ```
 
-Exchanges the hash of the game state at a tick with the other peers of a verified session.
+Exchanges the hash of the game state at a tick with the other peers of a verified session. The hash is kept and sent like an input of 32 bytes, in the order of the calls, and the rules of `caligo_vs_input` for a peer that is behind hold for it as well.
 
 - **Thread:** any. **Buffers:** the caller owns `hash`, exactly 32 bytes.
 
@@ -606,7 +612,7 @@ Exchanges the hash of the game state at a tick with the other peers of a verifie
 | UNAVAILABLE | verified sessions are not live (before M2) |
 | CLOSED | the session is not live |
 | BAD_STATE | the session has not raised SESSION_OPEN yet, is not a verified session, or `tick` is not above the tick of the last checkpoint |
-| WOULD_BLOCK | the send queue has no room for it to at least one other peer (section Threading) |
+| WOULD_BLOCK | it does not fit for any other peer (`caligo_vs_input`) |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
@@ -703,13 +709,13 @@ A context has one event queue. `caligo_poll` takes from its front.
 
 - **BOOTSTRAPPED:** the context has a verified consensus. Raised once per context.
 - **CREDENTIAL_READY:** the operation has ended. Code 0: the credential is in the store. UNAVAILABLE: admission refused or did not answer.
-- **SESSION_OPEN:** the session works. `code` is this context's own role. On the host, `msg` is the 16-byte wire session id, for the lobby or the invitation. A player already has the id, so `msg` is 0.
+- **SESSION_OPEN:** the session works. On the host that means that the meeting relay has opened it. For a player it means that the meeting relay has accepted the join and, in a star, that the encrypted session with the host stands. `code` is this context's own role. On the host, `msg` is the 16-byte wire session id, for the lobby or the invitation. A player already has the id, so `msg` is 0.
 - **TICKET_READY:** the operation has ended. Code 0: `msg` is the ticket, good for at most 10 minutes. CLOSED: there is no such session, or it has ended. WOULD_BLOCK: the session is full or a rate limit was hit. UNAVAILABLE: admission refused or did not answer.
 - **PEER_JOINED:** the encrypted session with this peer stands, and `caligo_send` accepts its handle. `code` is the peer's role. In a star a player sees one peer, the host. In a mesh everyone sees everyone.
-- **PEER_LEFT:** the peer is gone. The leave reason is 0 if it left by itself, the kick reason (1 or more) on the host that kicked it, and CLOSED if the connection was lost.
+- **PEER_LEFT:** the peer is gone. The leave reason is 0 if it left by itself, the kick reason (1 or more) on the host that kicked it, and CLOSED in every other case: its connection was lost, the meeting relay removed it for the host, the studio replaced it as host, or the library ended the session with it after an error. When the host of a mesh kicks a peer, the kicked player's library normally leaves by itself, so the other peers see 0. They see CLOSED if it does not and the meeting relay has to remove it.
 - **RECV:** one message.
 - **RESPONSE:** the request has ended. Code 0: `msg` is the backend's answer, at most `CALIGO_REQUEST_MAX` bytes; an empty answer has `msg` 0. UNAVAILABLE: admission or the backend refused or did not answer within 30 s. TOO_BIG: the answer was over the limit and was dropped.
-- **HOST_CHANGED:** the session has a new host. `code` is `CALIGO_ROLE_HOST` and `peer` 0 if it is this context. Otherwise `code` is `CALIGO_ROLE_PLAYER` and `peer` is the new host.
+- **HOST_CHANGED:** the session has a new host. `code` is `CALIGO_ROLE_HOST` and `peer` 0 if it is this context. Otherwise `code` is `CALIGO_ROLE_PLAYER` and `peer` is the new host. The old host's PEER_LEFT comes before it. In a star every pair is new, so PEER_JOINED follows for each, and only then does `caligo_send` accept the handle. In a mesh the other peers stay as they are.
 - **VERDICT:** a dispute of a verified session was decided about `peer`. The codes are assigned when verified sessions ship.
 - **STATUS_CHANGED:** something in `caligo_status` is different. The event does not carry the change; `caligo_status_get` does.
 - **SESSION_CLOSED:** the session has ended, or never opened. The close reasons are below.
@@ -722,13 +728,32 @@ A context has one event queue. `caligo_poll` takes from its front.
 |---|---|---|
 | 0 | this context called `caligo_session_close` | nothing |
 | 1 or more | the host kicked this player, with this reason | show it |
-| INVALID_ARG | the ticket did not verify, was used before, belongs to another context or names a relay that the draw does not give | ask for a new ticket once, then report |
-| WOULD_BLOCK | admission has reached a limit, such as host registrations per hour | try later |
-| CLOSED | the host ended the session, the meeting relay or the connection was lost, or the ticket ran out before the join | ask for a new ticket, or go back to the lobby |
+| INVALID_ARG | for a player: the ticket did not verify, was used before, belongs to another context, names a relay that the draw does not give, or was refused by the meeting relay. For a host: the session budget is over the network's maximum | a player asks for a new ticket once, then reports; a host reports |
+| WOULD_BLOCK | admission or the meeting relay has reached a limit, such as host registrations per hour | try later |
+| CLOSED | the host ended the session, the host removed this player and the number did not arrive, the studio replaced this host, the meeting relay cannot be reached, the connection was lost, or the ticket ran out before the join | a player asks for a new ticket or goes back to the lobby; a host opens a new session |
 | NO_MEMORY | an allocation failed while the session was set up | try again |
-| UNAVAILABLE | admission refused or did not answer, E cannot be reached, or G1 is not allowed on this host | show it; never connect directly instead |
+| UNAVAILABLE | admission refused, did not answer or signed something wrong; neither E nor the backup E gave a circuit, also if only one of the two was left out because of a clash; or the session does not allow G1: its host is run by the studio, or the pool from which its meeting relay was drawn is not diverse | show it; never connect directly instead |
 | POOL_TOO_SMALL | no pool of relays for E or for the meeting relay passes the caps | show it |
-| CLASH | this player's E clashes with the host's E, and so does the backup | show it; a new ticket gives the same result until an E changes |
+| CLASH | this context's E is too close to the host's E, in a mesh to the E of any other peer, or to the meeting relay, and so is the backup E | show it. For the same session a new ticket gives the same result until one of these E changes or, in a mesh, until the other peer has left. A host opens a new session, which has another meeting relay |
+
+**Codes for refusals.** `docs/spec/hub.md` names the reasons for which admission (ERROR) and the meeting relay (HUB_REFUSED) refuse a request, and says when the library repeats it or tries another way. A refusal that is final has this code, in TICKET_READY or in the SESSION_CLOSED of a session that has not opened:
+
+| From | Reason | Player | Host |
+|---|---|---|---|
+| admission | LIMIT, BUSY | WOULD_BLOCK | WOULD_BLOCK |
+| admission | NO_SLOT | WOULD_BLOCK | UNAVAILABLE |
+| admission | NO_SESSION | CLOSED | UNAVAILABLE |
+| admission | POOL_TOO_SMALL | UNAVAILABLE | POOL_TOO_SMALL |
+| admission | BUDGET | UNAVAILABLE | INVALID_ARG |
+| admission | any other, DRAWS_USED included, or no answer | UNAVAILABLE | UNAVAILABLE |
+| meeting relay | CLASH | CLASH | CLASH |
+| meeting relay | RATE, LIMIT | WOULD_BLOCK | WOULD_BLOCK |
+| meeting relay | NO_HUB, SLOT, STALE, EXPIRED, SPENT | CLOSED | CLOSED |
+| meeting relay | BUDGET | INVALID_ARG | INVALID_ARG |
+| meeting relay | BAD_REQUEST, UNKNOWN_STUDIO, WRONG_RELAY, BAD_SIGNATURE, BAD_BINDING, MISMATCH, COUNTER, NOT_SUPPORTED | INVALID_ARG | UNAVAILABLE |
+| meeting relay | an unknown reason, an answer that does not verify, or no answer | CLOSED | CLOSED |
+
+FULL is not in the table, because it is never final: the host asks admission for the next draw, and after the last one the reason is DRAWS_USED. A ticket that fails the library's own check gives INVALID_ARG, and a registration that fails it gives UNAVAILABLE, both except for G1 and POOL_TOO_SMALL as above. If a player's encrypted session with the host of a star does not come about, the code is CLOSED. A session that was open ends with fewer codes: 0, a kick reason, CLOSED or CLASH.
 
 **Order.**
 
@@ -812,7 +837,7 @@ An item with a type the library does not know, a value of the wrong size or a va
 - **TICK_RATE:** ticks per second. **CELLS_PER_TICK:** the cells that 95 of 100 ticks to one peer need. Together with the capacity they make the budget that the meeting relay enforces for a hosted session. All builds that play together use the same values.
 - **CHANNELS:** one entry per channel, in the order of the channel numbers, starting with channel 0. An entry is a type byte (`CALIGO_CHANNEL_RO`, `US` or `U`) and a flag byte. The only flag is `CALIGO_CHANNEL_REDUNDANT`, allowed on US and U. The default is channel 0 RO, channel 1 US and channel 2 U with the flag. The list holds for every session of the context. Peers whose types differ cannot connect to each other (`docs/spec/game.md`). The flag has no effect before datagram circuits ship.
 - **GENRE:** the preset for the choice of the meeting relay. On day 1 it is checked and has no effect.
-- **LANE:** the player's choice, G2 unless the player asked for G1. A game shows the text of G1_ACTIVE before it offers G1. If G1 is not possible, the calls return UNAVAILABLE. Whether the pool is diverse is known only after BOOTSTRAPPED: until then G1_AVAILABLE is 0, and the calls return NOT_BOOTSTRAPPED. The library never changes the lane by itself.
+- **LANE:** the player's choice, G2 unless the player asked for G1. A game shows the text of G1_ACTIVE before it offers G1. If G1 is not possible, `caligo_host_open` returns UNAVAILABLE, and a join ends in SESSION_CLOSED with UNAVAILABLE. Whether the pool is diverse is known only after BOOTSTRAPPED: until then G1_AVAILABLE is 0, and both calls return NOT_BOOTSTRAPPED. The library never changes the lane by itself.
 - **TRUST_PROFILE:** `standard` is the only one on day 1. The others give UNAVAILABLE.
 - **TIME_ZONE:** the IANA name of the system's time zone, such as `Europe/Paris`, with the characters A to Z, a to z, 0 to 9, `_`, `+`, `-` and `/`. From M1a it gives the region class if REGION_CLASS is not set. On day 1 it is checked and has no effect. It never leaves the machine.
 - **PEER_MEMORY, CONTEXT_MEMORY:** the caps for received data. They can only be lowered. The minimum leaves room for one message of 1 MiB. CONTEXT_MEMORY must not be below PEER_MEMORY.
@@ -868,7 +893,7 @@ The Rust crate, the C# package and the C++ layer have builders for both blobs. T
 ## Threading
 
 - **Every function may be called from any thread,** also at the same time. The library does its own locking and holds a lock only for the time of a copy or a lookup.
-- **No function waits for the network.** Three can take longer than a frame: `caligo_ctx_new` and `caligo_ctx_free`, which start and stop threads and use the store, and `caligo_verify_package`, which reads files.
+- **No function waits for the network.** Three can take longer than a frame: `caligo_ctx_new` and `caligo_ctx_free`, which start and stop threads and use the store, and `caligo_verify_package`, which reads files. `caligo_ctx_new` can wait for up to 1 s for the lock of the store.
 - **No callbacks.** The library never calls into the game. Results come through `caligo_poll`.
 - **Two threads per context.** `caligo-io` runs sockets, timers and packets, and `caligo-crypto` runs handshakes and slow signature checks, so a signature check never delays a tick (`docs/spec/io.md`, section Threads). The library starts no other threads, and none before the first `caligo_ctx_new`.
 - **Several contexts** in one process are independent. They share only the store and, on loopback, each other.
@@ -893,16 +918,16 @@ A message leaves the queue, and its whole charge ends:
 - RO: when the peer has acknowledged all of it. Until then it stays, however long that takes.
 - Every type: when the peer has left or was kicked, when the session has ended, and when `caligo_session_close` is called.
 
-What the library sends for itself, such as ACK and PING frames, is not charged, so a full queue does not stop it.
+What the library sends for itself, such as ACK and PING frames, is not charged, so a full queue does not stop it. The inputs and checkpoints of a verified session are not in this queue either; `caligo_vs_input` gives their limit.
 
 **A peer that stays behind.** The library does not remove a peer that answers but does not acknowledge. The host decides that, with `caligo_kick`. WOULD_BLOCK alone is not a reason: RO messages also wait while a peer connects again, and if all peers are behind, it is more likely the host's own connection that was lost. A host should remove a peer only if small messages to it have been refused for longer than the meeting relay keeps the slot of a lost player (`docs/spec/hub.md`, section Loss of M), while other peers accept theirs. A large RO message also keeps its peer behind until all of it has arrived. With a small budget 1 MiB takes about 20 s (`docs/spec/game.md`, section Channels), so a host that has sent one waits that much longer.
 
 **Deadlines count time in suspend.** Tickets, sessions and credentials expire on a clock that goes on while the machine sleeps (`docs/spec/io.md`, section Timers). A headset that wakes up after an hour therefore holds no ticket that it believes to be good:
 
 - A ticket is checked against that clock when `caligo_join` uses it, and again before each attempt on the network until the meeting relay has accepted the join. A ticket that expires before that ends in SESSION_CLOSED with CLOSED. After that its expiry no longer matters: a session can run for hours on a ticket of 10 minutes.
-- If a circuit of an open session is lost, the library connects to the same meeting relay again by itself, as `docs/spec/hub.md`, section Loss of M, describes. A player sends the same ticket and a host the same registration, and the library does not check the expiry again. Meanwhile the session stays live, and the loss itself raises no event. RO messages wait, and US and U messages can be lost. If no attempt succeeds in the time that `hub.md` gives, the session raises SESSION_CLOSED with CLOSED.
+- If a circuit of an open session is lost, the library connects to the same meeting relay again by itself, as `docs/spec/hub.md`, section Loss of M, describes. A player sends the same ticket and a host the same registration, and the library does not check the expiry again. Meanwhile the session stays live, and the loss itself raises no event. RO messages wait, and US and U messages can be lost. If no attempt succeeds in the time that `hub.md` gives, the session raises SESSION_CLOSED with CLOSED. If the meeting relay has answered both E and the backup E with CLASH (`hub.md`, section CLASH), the code is CLASH.
 - After a long sleep the meeting relay has usually given the place away. The library tries the same way, and the session then raises SESSION_CLOSED with CLOSED some seconds after the machine wakes up.
-- After SESSION_CLOSED the library does not join again by itself. The game asks for a new ticket. The library never falls back to a direct connection.
+- After SESSION_CLOSED the library does not join again by itself. The game asks for a new ticket, for which the library makes new session keys. The library never falls back to a direct connection.
 - Retry delays and network timers stop during suspend and go on afterwards.
 
 ## Safety
@@ -930,7 +955,7 @@ Other contexts are not affected. The game frees the poisoned context and creates
 - No Rust type crosses the boundary: only the integers, the double, the pointers and the three structs of this file.
 - The library frees nothing that the caller allocated, and the caller frees nothing of the library's.
 - Lengths are checked before a buffer is read. The library cannot check that a non-NULL pointer is valid and that `cap` or `len` is true. A wrong pointer or length is undefined behaviour in the caller, as in any C interface. Tokens and handles are checked, so a stale one is safe.
-- Memory that peers can make the library use is limited by the caps for received data and by the limits of the send queue, and is requested in a way that can fail. A failure drops that message or returns NO_MEMORY, and never ends the game's process.
+- Memory that peers can make the library use is limited by the caps for received data, by the limits of the send queue and by the limit for the kept inputs of a verified session, and is requested in a way that can fail. A failure drops that message or returns NO_MEMORY, and never ends the game's process.
 
 **Secrets.**
 
