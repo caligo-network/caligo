@@ -71,6 +71,9 @@ A later minor version may add codes. A game treats an unknown negative code as a
 | `CALIGO_RELIABLE_MAX` | `size_t` | 1048576 | bytes of an RO message |
 | `CALIGO_CHANNELS_MAX` | `uint32_t` | 16 | channels per session |
 | `CALIGO_SEND_QUEUE_MAX` | `size_t` | 4194304 | bytes in the send queue of a context |
+| `CALIGO_SEND_PEER_MAX` | `size_t` | 1114112 | bytes in the send queue for one peer |
+| `CALIGO_SEND_PEER_SHARE` | `size_t` | 16384 | bytes of the send queue kept free for each of up to 64 peers |
+| `CALIGO_SEND_SHARED_MAX` | `size_t` | 3145728 | bytes of the send queue that all peers together use above their shares |
 | `CALIGO_MESSAGE_CHARGE` | `size_t` | 64 | bytes charged for each queued message on top of its length |
 | `CALIGO_SESSIONS_MAX` | `uint32_t` | 8 | live sessions per context |
 | `CALIGO_OPS_MAX` | `uint32_t` | 16 | pending operations per context |
@@ -477,11 +480,11 @@ Queues one message to one peer. The message leaves with the next tick, in one pa
 | CLOSED | the session is not live, or `caligo_session_close` was called |
 | BAD_STATE | the session has not raised SESSION_OPEN yet |
 | NO_PEER | `peer` is not in the session |
-| WOULD_BLOCK | the send queue has no room for `len` plus `CALIGO_MESSAGE_CHARGE` bytes |
+| WOULD_BLOCK | the send queue has no room for this message to this peer (section Threading); another peer can still have room |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
-- **Again after WOULD_BLOCK:** the message was not queued. The game drops it or sends it again later. A flush-only call never returns WOULD_BLOCK.
+- **Again after WOULD_BLOCK:** the message was not queued. The game drops it or sends it again later, and goes on sending to the other peers. A flush-only call never returns WOULD_BLOCK.
 
 ### caligo_peer_stats_get
 
@@ -528,7 +531,7 @@ Reads the context's status (section Status flags). It works before bootstrap.
 int32_t caligo_kick(caligo_ctx *ctx, uint64_t session, uint64_t peer, int32_t reason);
 ```
 
-Removes a peer from a session. Only the host can do it, in a star and in a mesh. `reason` is a number of 1 or more that the game chooses. The peer sees it as `code` of its SESSION_CLOSED. This context gets PEER_LEFT with the same number.
+Removes a peer from a session. Only the host can do it, in a star and in a mesh. `reason` is a number of 1 or more that the game chooses. The peer sees it as `code` of its SESSION_CLOSED. This context gets PEER_LEFT with the same number. Messages that are still queued for the peer are dropped.
 
 - **Thread:** any. **Buffers:** none.
 
@@ -580,11 +583,11 @@ Adds this player's input of one tick to the signed input chain of a verified ses
 | UNAVAILABLE | verified sessions are not live (before M2) |
 | CLOSED | the session is not live |
 | BAD_STATE | the session has not raised SESSION_OPEN yet, is not a verified session, or `tick` is not above the last tick of the chain |
-| WOULD_BLOCK | the send queue is full |
+| WOULD_BLOCK | the send queue has no room for it to at least one other peer (section Threading) |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
-- **Again after OK with the same tick:** BAD_STATE, because two inputs for one tick would be proof of cheating. After WOULD_BLOCK the input is not in the chain and the same call must be repeated before a later tick is added.
+- **Again after OK with the same tick:** BAD_STATE, because two inputs for one tick would be proof of cheating. After WOULD_BLOCK the input is not in the chain and was sent to nobody, and the same call must be repeated before a later tick is added.
 
 ### caligo_vs_checkpoint
 
@@ -603,11 +606,11 @@ Exchanges the hash of the game state at a tick with the other peers of a verifie
 | UNAVAILABLE | verified sessions are not live (before M2) |
 | CLOSED | the session is not live |
 | BAD_STATE | the session has not raised SESSION_OPEN yet, is not a verified session, or `tick` is not above the tick of the last checkpoint |
-| WOULD_BLOCK | the send queue is full |
+| WOULD_BLOCK | the send queue has no room for it to at least one other peer (section Threading) |
 | NO_MEMORY | an allocation failed |
 | PANICKED | the context is poisoned |
 
-- **Again after OK with the same tick:** BAD_STATE. After WOULD_BLOCK the same call may be repeated.
+- **Again after OK with the same tick:** BAD_STATE. After WOULD_BLOCK the hash was sent to nobody, and the same call may be repeated.
 
 ### caligo_verify_package
 
@@ -869,10 +872,30 @@ The Rust crate, the C# package and the C++ layer have builders for both blobs. T
 - **No callbacks.** The library never calls into the game. Results come through `caligo_poll`.
 - **Two threads per context.** `caligo-io` runs sockets, timers and packets, and `caligo-crypto` runs handshakes and slow signature checks, so a signature check never delays a tick (`docs/spec/io.md`, section Threads). The library starts no other threads, and none before the first `caligo_ctx_new`.
 - **Several contexts** in one process are independent. They share only the store and, on loopback, each other.
-- **Sending.** `caligo_send` copies the message into the send queue of the context and wakes `caligo-io`. The queue holds at most `CALIGO_SEND_QUEUE_MAX` bytes, with `CALIGO_MESSAGE_CHARGE` bytes charged for each message on top of its length.
+- **Sending.** `caligo_send` copies the message into the send queue of the context and wakes `caligo-io`. The limits of the queue are below.
 - **Sleeping.** A game that polls every frame needs nothing else. A program that sleeps waits on the wakeup handle, then polls until a poll returns fewer events than it had room for. The handle can be ready although no event waits, so a poll that returns 0 is normal.
 - **fork.** A context does not survive `fork`. The child must not call the library with a context of its parent, and should do nothing but `exec` or `_exit`.
 - **Unloading.** The library may be unloaded only after every context has been freed.
+
+**The send queue has limits for each peer,** so a peer that does not acknowledge cannot stop the messages to the others. Each message is charged to the peer it goes to, with its length plus `CALIGO_MESSAGE_CHARGE`. A new message is accepted if all of this holds with it included:
+
+1. The charge of its peer is at most `CALIGO_SEND_PEER_MAX`. That is room for one RO message of 1 MiB and 65,472 bytes more.
+2. The parts of the peers' charges that lie above `CALIGO_SEND_PEER_SHARE` add up to at most `CALIGO_SEND_SHARED_MAX`, over all peers of the context.
+3. The charges of all peers of the context add up to at most `CALIGO_SEND_QUEUE_MAX`.
+
+Otherwise the call returns WOULD_BLOCK, and nothing changes for any peer.
+
+`CALIGO_SEND_QUEUE_MAX` is `CALIGO_SEND_SHARED_MAX` plus 64 times `CALIGO_SEND_PEER_SHARE`. So while a context has at most 64 peers, a message that keeps the charge of its peer within `CALIGO_SEND_PEER_SHARE` is always accepted, whatever is queued for the others. If small messages to a peer get WOULD_BLOCK, that peer itself is behind, and the call has named it. A large message can also be refused because others use the shared part. With more than 64 peers, in several sessions, condition 3 can refuse a small message too.
+
+A message leaves the queue, and its whole charge ends:
+
+- US and U: when it has been handed to the circuit, or dropped because it waited too long (`docs/spec/game.md`, section Channels).
+- RO: when the peer has acknowledged all of it. Until then it stays, however long that takes.
+- Every type: when the peer has left or was kicked, when the session has ended, and when `caligo_session_close` is called.
+
+What the library sends for itself, such as ACK and PING frames, is not charged, so a full queue does not stop it.
+
+**A peer that stays behind.** The library does not remove a peer that answers but does not acknowledge. The host decides that, with `caligo_kick`. WOULD_BLOCK alone is not a reason: RO messages also wait while a peer connects again, and if all peers are behind, it is more likely the host's own connection that was lost. A host should remove a peer only if small messages to it have been refused for longer than the meeting relay keeps the slot of a lost player (`docs/spec/hub.md`, section Loss of M), while other peers accept theirs. A large RO message also keeps its peer behind until all of it has arrived. With a small budget 1 MiB takes about 20 s (`docs/spec/game.md`, section Channels), so a host that has sent one waits that much longer.
 
 **Deadlines count time in suspend.** Tickets, sessions and credentials expire on a clock that goes on while the machine sleeps (`docs/spec/io.md`, section Timers). A headset that wakes up after an hour therefore holds no ticket that it believes to be good:
 
@@ -907,7 +930,7 @@ Other contexts are not affected. The game frees the poisoned context and creates
 - No Rust type crosses the boundary: only the integers, the double, the pointers and the three structs of this file.
 - The library frees nothing that the caller allocated, and the caller frees nothing of the library's.
 - Lengths are checked before a buffer is read. The library cannot check that a non-NULL pointer is valid and that `cap` or `len` is true. A wrong pointer or length is undefined behaviour in the caller, as in any C interface. Tokens and handles are checked, so a stale one is safe.
-- Memory that peers can make the library use is limited by the caps and is requested in a way that can fail. A failure drops that message or returns NO_MEMORY, and never ends the game's process.
+- Memory that peers can make the library use is limited by the caps for received data and by the limits of the send queue, and is requested in a way that can fail. A failure drops that message or returns NO_MEMORY, and never ends the game's process.
 
 **Secrets.**
 
