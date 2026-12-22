@@ -1,0 +1,24 @@
+id: no-address-in-log
+language: rust
+severity: error
+message: a log call receives an IP address, a socket address or a port
+note: log a redacting identifier type from caligo-wire, or drop the value
+rule:
+  kind: macro_invocation
+  all:
+    - has: { field: macro, regex: '^((tracing|log|std)::)?(trace|debug|info|warn|error|event|span|trace_span|debug_span|info_span|warn_span|error_span|print|println|eprint|eprintln)$' }
+    - has:
+        kind: token_tree
+        any:
+          - has:
+              stopBy: end
+              kind: identifier
+              regex: '(?i)^([a-z0-9_]*_)?(ip|ips|ipv4|ipv6|addr|addrs|address|addresses|sockaddr|socket|sockets|port|ports)$|^(Ipv4Addr|Ipv6Addr|IpAddr|SocketAddr(V4|V6)?)$'
+          - has:
+              stopBy: end
+              kind: string_literal
+              regex: '\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b'
+          - has:
+              stopBy: end
+              kind: string_literal
+              regex: '\{([a-z0-9_]*_)?(ip|ips|ipv4|ipv6|addr|addrs|address|addresses|sockaddr|socket|sockets|port|ports)(:[^}]*)?\}'

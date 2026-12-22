@@ -1,0 +1,10 @@
+id: no-identifier-in-unreal-log
+language: cpp
+severity: error
+message: an Unreal log call formats a session, peer or relay value
+note: log a fixed text or a count
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '^UE_LOG' }
+    - has: { field: arguments, regex: '(?i)(session|peer|relay|endpoint|address)' }

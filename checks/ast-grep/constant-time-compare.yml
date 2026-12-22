@@ -1,0 +1,31 @@
+id: constant-time-compare
+language: rust
+severity: error
+message: a MAC, key or secret is compared with an operator that can stop early
+note: compare with subtle::ConstantTimeEq, through caligo-crypto
+utils:
+  secret:
+    regex: '(?i)(^|[._&*])(([a-z0-9]+_)*(mac|hmac|auth_tag|secret|psk|cookie|session_key|shared_key|secret_key|signing_key)|(computed_|expected_|received_)tag)(\(\)|\[[^\[\]]*\]|\.as_(ref|slice|bytes)\(\)|\.to_bytes\(\))*$'
+  key-or-tag:
+    all:
+      - regex: '(?i)(^|[.&*])(([a-z0-9]+_)*key|tag)(\(\)|\[[^\[\]]*\]|\.as_(ref|slice|bytes)\(\)|\.to_bytes\(\))*$'
+      - not: { regex: '(?i)(public|verifying)_?key(\(\)|\[[^\[\]]*\]|\.as_(ref|slice|bytes)\(\)|\.to_bytes\(\))*$' }
+  fixed:
+    any:
+      - kind: integer_literal
+      - kind: string_literal
+      - kind: char_literal
+      - regex: '(^|::)[A-Z][A-Za-z0-9_]*$'
+rule:
+  kind: binary_expression
+  all:
+    - has: { field: operator, regex: '^(==|!=)$' }
+    - any:
+        - has: { field: left, matches: secret }
+        - has: { field: right, matches: secret }
+        - all:
+            - any:
+                - has: { field: left, matches: key-or-tag }
+                - has: { field: right, matches: key-or-tag }
+            - not: { has: { field: left, matches: fixed } }
+            - not: { has: { field: right, matches: fixed } }

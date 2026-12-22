@@ -3,3 +3,6 @@ xtask = "run --offline --locked -p xtask --"
 
 [target.aarch64-unknown-linux-musl]
 linker = "rust-lld"
+
+[env]
+CLIPPY_CONF_DIR = { value = "checks", relative = true }

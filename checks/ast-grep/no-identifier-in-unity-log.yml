@@ -1,0 +1,10 @@
+id: no-identifier-in-unity-log
+language: csharp
+severity: error
+message: a Unity log call formats a session, peer or relay value
+note: log a fixed text or a count
+rule:
+  kind: invocation_expression
+  all:
+    - has: { field: function, regex: '^(UnityEngine\.)?Debug\.Log' }
+    - has: { field: arguments, regex: '(?i)(session|peer|relay|endpoint|address)' }
