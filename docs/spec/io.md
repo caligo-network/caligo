@@ -122,11 +122,12 @@ Rules for events:
 1. `Up` is the first event of a link that comes up, and it comes once. Before it the loop has completed the TLS handshake and the exchange on the link stream that `link.md` requires. `peer` is the identity that LINK_AUTH proved: always `Some` on a link this node opened, `Some` on an accepted link from a relay, `None` on an accepted link from a client.
 2. No stream event comes before `Up`, and `Io::open_stream` and `Io::write` fail with `NotUp` before it. Streams that a peer opens early stay inside quinn-proto, unread. This is the gate that the tests `no_stream_before_link_auth` and `no_payload_before_auth` check.
 3. The loop runs the link stream itself. A handler never sees its `StreamId`, and gets the content of a relay's NETINFO as `NetInfo`. A NETINFO from a client carries nothing and raises no event.
-4. A link that fails before `Up` raises `Closed` only. `Identity` means that LINK_AUTH did not prove the expected fingerprint. `Clock` means that it did, except that the certificate is not valid by this node's clock; `peer` is the timestamp of the LINK_AUTH, for the report that `link.md`, section Checks, asks of a client. Both count as a relay that could not be reached. When a caller tries again is in `path.md`; it never gives up the expected fingerprint.
+4. A link that fails before `Up` raises `Closed` only. `Identity` means that LINK_AUTH did not prove the expected fingerprint. `Clock` means that it did, except that the certificate is not valid by this node's clock; `peer` is the timestamp of the LINK_AUTH, for the report that `link.md`, section Checks, asks of a client. `Refused` means that the QUIC connection was refused with CONNECTION_REFUSED. Nothing proves who sent that. How a client counts each of these and when it tries again is in `path.md`, section Guards; it never gives up the expected fingerprint.
 5. `Closed` is the last event of a link. Every stream of the link is gone, and every call with its id returns `UnknownLink`.
 6. `Readable` and `Writable` are edges. After `Readable` the handler reads until `Blocked` or the end of the stream. After a `write` that took fewer bytes than offered, one `Writable` follows when there is room again.
 7. A handler that does not read a stream stops its flow-control window from growing. That is the back pressure of the loop; it buffers nothing on top of quinn-proto.
-8. Calls on `Io` never call back into the handler. The events they cause come after the handler returns, in the same pass.
+8. The loop calls `on_incoming` for a new connection at once, before any handshake work, so quinn-proto's own limit on undecided connections, past which it drops them without an answer, is never reached. `Refuse` answers with CONNECTION_REFUSED, and the initiator gets `Refused`. `Ignore` answers nothing, so the relay looks dead to the initiator. A relay that is over a limit for connections, or is stopping, returns `Refuse` and never `Ignore`, and it does not accept a connection only to close it: clients replace a guard that seems dead, and not one that refuses.
+9. Calls on `Io` never call back into the handler. The events they cause come after the handler returns, in the same pass.
 
 ## Calls
 
@@ -536,6 +537,7 @@ P2-T3 builds the loop and at least these tests. The names are prefixes.
 | `full_socket_does_not_spin` | under `run`, with a socket whose send buffer is full for 1 second and no deadline before that: at most a handful of passes in that second, a wakeup and a received datagram are still handled, and the kept transmit goes out first when the socket is writable |
 | `relay_limits_follow_consensus` | `set_relay_limits` with a higher stream limit lets the peer of an open relay link open more streams; a lower one changes only links that come up later |
 | `link_closed_clock` | a responder whose certificate has ended by the initiator's clock gives `Clock`, one with another identity gives `Identity`, and neither raises `Up` |
+| `link_refused_is_told` | a responder whose `on_incoming` returns `Refuse` gives the initiator `Refused` after one round trip and no `Up`; one that returns `Ignore` gives another reason, and only when the time limit of `link.md` is over |
 | `wakeup_no_lost_item` | many threads, the order of section Wakeup, no item left behind |
 | `wakeup_coalesces` | many `wake` calls, one `on_wakeup` |
 | `wakeup_readable_while_queued` | the application handle, with a full array |

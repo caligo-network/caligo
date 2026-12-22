@@ -41,33 +41,43 @@ A client enters the network through few relays and keeps them for long, so that 
 
 **In use** are the first 3 members that are usable and belong to 3 different families: 1 *primary* and 2 *backups*. If there are not 3 families, there are fewer backups. A member is usable when it is in the current consensus as Running, Valid and Guard, and is not expired. A guard in use that shares a family with the E in use is left out for as long as that lasts (section Game guard E). It keeps its place among the 3, so no other member moves up because of E: otherwise a refusal by E, which moves a session to the backup E, could show the user's address to one more web guard. While the client has only an expired consensus, that one stands in for the current one, for directory circuits and nothing else (`dir.md`, section BEGIN_DIR).
 
-**An attempt** at a guard is a link to it, unless one is open, and one CREATE on it. It has one of four results:
+**An attempt** at a guard is a link to it, unless one is open, and one CREATE on it. It has one of five results:
 
 | Result | What the client saw |
 |---|---|
 | served | a CREATED that passes the checks of `handshake.md` |
 | refused | LINK_AUTH verified. Then, before CREATED, the circuit closed with REFUSED, RESOURCE_LIMIT or SHUTDOWN, or the link with RESOURCE_LIMIT or SHUTDOWN |
 | broken | LINK_AUTH verified. Then, before CREATED, the circuit or the link closed with any other code but TIMEOUT, HANDSHAKE_FAILED included, or a CREATED came that does not pass the checks |
-| silent | anything else: no route, no link within the limit of `link.md`, a refusal or an error of QUIC or TLS, a LINK_AUTH that proves another identity or fails another check, or no answer to CREATE within 10 s |
+| undecided | Before LINK_AUTH had verified, the QUIC connection was refused (`Refused` in `io.md`) or closed with RESOURCE_LIMIT or SHUTDOWN. Or everything in LINK_AUTH held except the time (`Clock` in `io.md`) |
+| silent | anything else: no route, no link within the limit of `link.md`, another error of QUIC or TLS, a LINK_AUTH that proves another identity or fails another check, or no answer to CREATE within 10 s |
 
 - The first three are *answers*: only the guard itself can give them. A silent attempt can be the work of the device, of its network or of the guard.
+- *Undecided* is neither an answer nor a failure, and no rule counts it as either. A refused connection is what a guard at its connection limit sends, but anyone on the path can forge it, so it does not prove that the network works. A certificate outside its time means, as a rule, that the device's clock is wrong.
+- A relay that is over a limit says so: it refuses the connection (`io.md`, section Handler) or closes the circuit with RESOURCE_LIMIT. It never leaves either without an answer, because a client would take it for dead.
 - If a CREATE on a link that was already open is silent, the client closes that link and tries once more over a new one. Only that attempt has a result. A link that ends for whatever reason is no result; the client opens a new one when it needs it.
-- A guard whose last 3 circuits were all still unfinished after 60 seconds (section Build timeout) counts as silent in the next round, once, even if it answers CREATE.
-- A close code that comes after CREATED can come from a later hop and says nothing about the guard. Nor does a guard that serves no newer directory documents have another result than served: circuits go on through it, and `dir.md`, section BEGIN_DIR, says whom the client asks for the documents next.
+- A guard that serves no newer directory documents has no other result than served: circuits go on through it, and `dir.md`, section BEGIN_DIR, says whom the client asks for the documents next.
+
+**Dead ends.** A guard can answer every CREATE and then close or swallow every EXTEND. A circuit has come to a *dead end* when, after CREATED and before a valid EXTENDED from its second relay, the guard closes it, the link ends or an EXTENDED fails the checks, or when no EXTENDED has come 10 seconds after the EXTEND. A circuit that the client gives up earlier for a reason of its own is no dead end.
+
+- One dead end says nothing about the guard, because the second relay can be the cause, and the close code can come from it. The client builds the next circuit at once. A circuit that is only late stays open beside it (section Build timeout), and the first one that is complete is used.
+- After 3 dead ends in a row at one guard, with at least 2 different second relays among them, the guard is *stuck*. The count is kept in memory. A valid EXTENDED from a second relay, or a round without an answer, sets it to 0, and the guard is no longer stuck.
+- An attempt at a stuck guard goes one step further: it is *served* only when a circuit gets its first EXTENDED, and a dead end makes it *refused*. The guards behind it therefore carry the circuits, it is tried again after the waits of a refusal, and dead ends alone bring in no further member.
+- A directory circuit has no second relay. For it the CREATED of a stuck guard is enough, but this does not count as served in rules 1 and 5.
 
 **Rounds.** Whenever something needs a circuit, the client asks the guards in use in order and takes the first that serves. One pass through them is a *round*. Requests that wait at the same time share it.
 
-1. **A guard does not serve.** The client asks the next one at once. It asks the earlier guard again after a wait: after *refused* a random 10 to 60 seconds, doubling with each refusal in a row up to 5 minutes; otherwise 1 minute, doubling up to 30 minutes. When the earlier guard serves again, new circuits go through it. Existing circuits stay.
+1. **A guard does not serve.** The client asks the next one at once. It asks the earlier guard again after a wait: after *refused* or *undecided* a random 10 to 60 seconds, doubling each time in a row up to 5 minutes; otherwise 1 minute, doubling up to 30 minutes. When the earlier guard serves again, new circuits go through it. Existing circuits stay.
 2. **No guard serves.** The requests go on waiting or fail by their own limits. The next round asks all guards in use again, whatever is left of their waits.
 3. **A round without an answer.** If no guard in use has answered in a round, and no other relay has answered this process from 1 minute before the round to its end, the client takes its own network to be down. The round counts for nothing: nobody has failed and all waits end. The next round begins 1 minute later, with the primary, and this wait does not grow.
-4. **A round with an answer.** Otherwise the network works. The guards that were broken or silent in this round have *failed*. The next round comes after a random 10 to 60 seconds, doubling up to 5 minutes.
-5. **Further members.** At the end of a round with an answer, the client also asks the next usable member of the sample, in order, if all of this is true: no guard has served for 10 minutes; in that time there were at least 3 rounds, never more than 10 minutes apart; and in each of them somebody answered and at least one guard in use failed. A member that shares a family with the E in use is passed over. From then on the added member is asked in every round, after the guards in use. If it does not serve either, one more can follow after 10 more such minutes. A round without an answer starts the 10 minutes again. As soon as a guard in use serves, the client uses no further member. If it needs one later, it begins with the same ones, because the order never changes.
+4. **A round with an answer.** Otherwise the network works. The guards that were broken or silent in this round have *failed*; one that refused or was undecided has not. The next round comes after a random 10 to 60 seconds, doubling up to 5 minutes.
+5. **Further members.** At the end of a round with an answer, the client also asks the next usable member of the sample, in order, if all of this is true: no guard has served for 10 minutes; in that time there were at least 3 rounds, never more than 10 minutes apart; and in each of them somebody answered and at least one guard in use failed. A member that shares a family with the E in use is passed over. From then on the added member is asked in every round, after the guards in use. One more can follow after 10 more such minutes, if the member added last has failed in each of their rounds; if it only refuses or is undecided, none follows. A round without an answer starts the 10 minutes again. As soon as a guard in use serves, the client uses no further member. If it needs one later, it begins with the same ones, because the order never changes.
 6. The client never uses a relay outside the sample as a guard, and never skips the guard.
 
 **What this protects.** Each relay that is contacted learns the user's address.
 
 - **An outage of the device's own network adds no relay.** In rounds without an answer the client contacts the guards in use and nobody else, however long that lasts. When the network comes back, the first relay to hear from it is therefore one of these. The client asks for proof because nothing else is reliable: a route, an address from DHCP, a DNS answer, an ICMP message and a TLS handshake without a valid LINK_AUTH can all come from a captive portal or an attacker beside the user.
-- **Refusals add no relay.** A guard that only refuses has not failed, and a further member comes in for a failed guard only. While a guard refuses, for example because of its rate limits, the backups carry the circuits.
+- **Refusals add no relay.** A guard that only refuses has not failed, whether it refuses circuits, connections or every EXTEND, and a further member comes in for a failed guard only. While a guard refuses, for example because many users share an address and reach its limits, the backups carry the circuits.
+- **A wrong clock adds no relay.** Guards whose certificates are outside their time by the device's clock are undecided.
 - **The price.** Three guards that are all gone look the same as a dead network. The client then stays without circuits and says that no guard answers. While it runs this hardly happens, because a relay that is down leaves the consensus, is no longer usable, and the next member takes its place. It can happen to a client that was switched off for weeks. The way out belongs to the user: an explicit reset that throws the sample away and states that new relays will see the address. On day 1 this means stopping the program and deleting the file with the guard state. Neither the client nor a site, a game or a relay can cause it.
 
 **What the client does in each case.** E and its backup follow the same rules, with the differences of section Game guard E.
@@ -77,12 +87,15 @@ A client enters the network through few relays and keeps them for long, so that 
 | No network at all | silent, no answer: the 3 in use, once a minute | the join fails with UNAVAILABLE; nothing counts | the next round, primary first |
 | Captive portal, or a firewall that drops UDP | the same; what the portal answers is no LINK_AUTH | the same | the same |
 | One does not answer | the next one in use, at once; tried again after 1 to 30 minutes | the backup E, at once; E moves behind it if the backup serves | the earlier guard serves again |
-| One refuses | the next one in use, at once; tried again after 10 seconds to 5 minutes | the backup E for this session; E keeps its place | the same |
+| One refuses the circuit or the connection | the next one in use, at once; tried again after 10 seconds to 5 minutes | the backup E for this session; E keeps its place | the same |
+| One answers CREATE, but its circuits come to dead ends | after 3 in a row the next one in use; tried again after 10 seconds to 5 minutes | the backup E for this session, at once; after 3 such joins in a row E moves behind it | a circuit through it gets its first EXTENDED |
 | One accepts and then fails the handshake | as for one that does not answer | as for one that does not answer | the same; after HANDSHAKE_FAILED also newer documents |
 | All are silent | as without a network, unless another relay such as E answers: then as when all fail the handshake | as without a network, unless the web guard answers: then both have failed | the next round; for E also a new pair after 24 hours of failure |
-| All refuse | the 3 in use, after 10 seconds to 5 minutes; no further member | the join fails with UNAVAILABLE; no new pair | one of them serves |
+| All refuse, circuits or connections | the 3 in use, after 10 seconds to 5 minutes, or once a minute if nobody gives an answer; no further member | the join fails with UNAVAILABLE; no new pair | one of them serves |
+| All come to dead ends | the 3 in use, after 10 seconds to 5 minutes; no further member | the join fails with CLOSED, because M cannot be reached; no new pair | a circuit gets its first EXTENDED |
+| The device's clock is wrong, so that no certificate is valid | the 3 in use, once a minute; no further member. The client reports the clock (`link.md`, section Checks) | the join fails with UNAVAILABLE; nothing counts | the clock is right |
 | All fail the handshake | after 10 minutes one further member, then at most one every 10 minutes. With an expired pair of documents also the fallback list (`dir.md`, section BEGIN_DIR) | the join fails with UNAVAILABLE; a new pair after 24 hours | one of them serves |
-| Some refuse, the others fail | as when all fail the handshake | the same | the same |
+| Some refuse or come to dead ends, the others fail | as when all fail the handshake | the same; if one served and came to a dead end, no new pair | the same |
 | The network comes back | the primary is asked first, at most 1 minute after the last round | E is asked first at the next join or round | |
 | One leaves the consensus or loses its flags | not usable: the next member of the sample takes its place | counts as failed without being asked | a consensus that lists it again |
 
@@ -104,19 +117,27 @@ Every peer of a game session, the host included, reaches M through its own game 
 
 **When E is not used for a session.** The client uses the backup E for that session when E
 
-1. does not serve: its attempt is refused, broken or silent (section Guards), or it cannot be used under the current consensus or beside the web guard, or
+1. does not serve: its attempt is refused, broken, undecided or silent (section Guards), or it cannot be used under the current consensus or beside the web guard, or
 2. conflicts with M: same relay, same family, same /16 or same /32 (section Constraints), or
 3. shares a family with the game's admission operator (M1a), or
-4. was refused by M with CLASH, because it conflicts with the host's E (`hub.md`).
+4. was refused by M with CLASH, because it conflicts with the host's E (`hub.md`), or
+5. serves, but the circuit to M comes to a dead end: after CREATED it closes, or reaches its limit of 10 seconds (section Build timeout), before a valid EXTENDED from M.
 
-A client asks each of the two at most once per join. If both are out for the reasons 2 to 4, the join fails with CLASH. If neither can be used and reason 1 holds for at least one of them, it fails with UNAVAILABLE: a later join can succeed. That is also the answer when both refuse, and when the device has no network.
+A client asks each of the two at most once per join. If both are out, the join fails:
 
-**Attempts at E** have the results of section Guards, and the code is the same. The pair takes the place of the guards in use, and there is no further member. Four things differ:
+| Reasons | Code |
+|---|---|
+| 2, 3 or 4 for both | CLASH |
+| 5 for both: M cannot be reached | CLOSED |
+| every other mixture, also when both refuse and when the device has no network | UNAVAILABLE: a later join can succeed |
+
+**Attempts at E** have the results of section Guards, and the code is the same. The pair takes the place of the guards in use, and there is no further member. Five things differ:
 
 - A round for a join asks E, then the backup, each once, without regard to a wait that is left over from an earlier join.
 - After a join in which neither served, the SDK goes on with rounds by the rules 2 to 4 of section Guards until one serves or the context ends.
-- If neither has given an answer in a round, the SDK also asks its web guard for a 1-hop circuit, which it closes again. The web guard knows the address already, and its answer is the proof that the network works. In that case E and its backup have failed.
+- If neither has given an answer in a round, the SDK also asks its web guard for a 1-hop circuit, which it closes again. The web guard knows the address already, and its answer is the proof that the network works. In that case those of the two that were silent have failed, and those that were undecided have not.
 - A member that cannot be used under the current consensus, because it has left it or lost a flag, is not asked and counts as failed in every round.
+- E and its backup are never *stuck*. Reason 5 deals with a dead end in the same join. If E came to a dead end in 3 joins in a row, with at least 2 different Ms among them, and the backup reached the same M each time, E moves behind the backup. The count is kept in memory. A join in which E reaches M sets it to 0, and a join in which both come to dead ends does not count. One join moves nothing, because M alone can close the circuit, and it must not choose which of its two relays a client prefers. Dead ends never lead to a new pair, because then a relay could force one: if one of the two is dead and the other brings every circuit to a dead end, joins fail until the user resets the pair.
 
 **The narrowing under the test network root.** In a pool below the production minimums, E and its backup are drawn from the relays *without* the Meet flag, as long as those have at least 2 families after the web-guard rule. The reason is the size of the day-1 testnet, with 3 guards and 2 Meet relays. A client whose E is a guard and whose backup is a Meet relay fails when the host uses that guard and the draw picks that Meet relay. With equal weights that is up to one join in six. With the narrowing a client's two relays are the two guards that are not its web guard; M is neither, and the host's E is at most one of them, so every join finds a way. This only removes candidates. It relaxes nothing.
 
@@ -125,12 +146,12 @@ A client asks each of the two at most once per join. If both are out for the rea
 **M1a.** The E set replaces E and one backup by four relays, so that an attacker who blocks one relay after another does not walk the client into his own.
 
 - **Sample.** The SDK draws 4 relays from one pool with one set of weights, as above: E, the backup E and 2 reserves, each from a different family. Under the test network root a family may occur twice when there are too few, and the status says so (CONCENTRATED).
-- **Order.** It uses the first member that serves, in the fixed order. A member that has failed while another one serves is *demoted*: it moves to the end of the order. It is not replaced. A member that refuses keeps its place, and so does every member while the network is down.
+- **Order.** It uses the first member that serves, in the fixed order. A member that has failed while another one serves is *demoted*: it moves to the end of the order. It is not replaced. A member that refuses or is undecided keeps its place, and so does every member while the network is down.
 - **What counts as a failure** is what counts for a guard, with the additions of section Game guard E. It is counted per member.
 - **Closed set.** The SDK never draws outside the set before the set ends.
-- **Unreachable.** When no member has served in any round for 10 minutes, whatever the cause, the status shows E_UNREACHABLE until one serves. If no member can be used under the current consensus, it shows this at once.
+- **Unreachable.** The first round in which no member serves starts a time of 10 minutes, and the next member that serves ends it. When the 10 minutes are over, whatever the cause, the status shows E_UNREACHABLE until a member serves. Time without a round before that, such as a long game on a circuit that stands, does not count. If no member can be used under the current consensus, the status shows this at once.
 - **End of the set.** A set ends when its lifetime is over, by 24 hours of failure, or when the user resets it. After any of the three the SDK draws a new set. It does so because of failure at most once in 30 days. Every new set is subject to the exposure budget.
-- **24 hours of failure** means that no member has served in that time, and that in each of its rounds somebody answered and at least one member failed. A round without an answer starts the time again, so an outage of the device's own network never ends a set. If all members only refuse, none has failed, and the set stays. The rounds are at most 10 minutes apart, and the time is kept in memory. One case needs no rounds, because the documents show it: no member can be used under the current consensus, and the state gives for each a day last usable that lies at least 2 days back.
+- **24 hours of failure** means that no member has served in that time, and that in each of its rounds somebody answered and at least one member failed. A round without an answer starts the time again, so an outage of the device's own network never ends a set. If all members only refuse or are undecided, none has failed, and the set stays. The rounds are at most 10 minutes apart, and the time is kept in memory. One case needs no rounds, because the documents show it: no member can be used under the current consensus, and the state gives for each a day last usable that lies at least 2 days back.
 - **No early end** comes from the game, the studio or a peer. No SDK function resets E. On day 1 the user does it by deleting the file with the E state while no game runs.
 - **State.** The E state is a file of its own. It holds, for each member: fingerprint, position and day last usable; for the set: the day of its end and the day of the last new set because of failure. It holds no results of attempts.
 
@@ -147,6 +168,7 @@ The architecture gives E a lifetime of 30 to 60 days and also says that the set 
 | Lifetime | 90 to 150 days, each member | 30 to 60 days, the set | 30 to 60 days, the pair |
 | Families | the 3 in use differ | all differ | both differ |
 | Outside the set | never | never | never |
+| 3 dead ends in a row | stuck | moves behind the next member | moves behind the backup |
 | Pool | Guard relays | Guard or Meet relays of the class | the same |
 
 ## Exposure budget
@@ -387,7 +409,8 @@ Slow circuits are given up, so that a user does not wait for the slowest relays.
 - **Late circuits are still measured.** When a circuit reaches the timeout, the client starts another one and does not use the late one. It lets the late one finish, records its true time and closes it. After 60 seconds it closes it unfinished and records 60 seconds. If late circuits were left out, every update would cut another 20% and the timeout would shrink without end.
 - **At most 20%.** In the long run the rule drops at most one build in five. An attacker who slows down honest relays gains no more than that.
 - **Change of network.** When 18 of the last 20 circuits reached the timeout, the network has probably changed. The client empties the record and starts again at 60 seconds.
-- **After a timeout** the client draws a new exit and a new middle with the same constraints, and keeps its guard. After 3 timeouts in a row for one request it waits 1 second, doubling up to 30 seconds.
+- **After a timeout** or a dead end (section Guards) the client draws a new exit and a new middle with the same constraints, and keeps its guard unless that is stuck. After 3 of either in a row for one request it waits 1 second, doubling up to 30 seconds.
+- **A dead end drops nothing.** When 10 seconds have passed without the first EXTENDED, the client starts another circuit, but the first one stays usable until its own timeout. So this limit gives up no build that the 80th percentile would keep.
 - **A failure is not a slow build.** A circuit that is refused or closed gives no time to the record.
 
 The tests with the mock clock are `build_timeout_p80` and the cases for late circuits and for a change of network.
@@ -401,7 +424,7 @@ The SDK reports these flags, whose numbers are in `docs/sdk/c-abi.md`:
 | CONCENTRATED | the client's guard pool, its E pool or the Meet pool of its class is below the minimums or used without caps, or the E pair or set has a family twice or no backup. Under the test root with the day-1 topology it is always set |
 | REGION_FALLBACK | E or the M of an open session comes from the nearest class and not from the requested one |
 | G1_AVAILABLE | the pool from which M would be drawn for a session of the client's class, after the fallback of thin pools, meets the condition for G1 in `hub.md` |
-| E_UNREACHABLE | neither E nor its backup, or no member of the E set, has served in any round for 10 minutes, or none can be used under the current consensus, or the exposure budget is spent and no counted relay serves |
+| E_UNREACHABLE | 10 minutes have passed since the first round in which neither E nor its backup, or no member of the E set, served, and none has served since; or none can be used under the current consensus; or the exposure budget is spent and no counted relay serves |
 
 `hub.md` owns the condition for G1: how diverse M's pool must be, and that a studio-run host refuses it. The condition gets no exception under the test network root. On the day-1 testnet, with 2 Meet relays, G1 is therefore not available, and tests of G1 use a mock directory with a full pool.
 
@@ -414,12 +437,14 @@ P3-T4 builds the client and at least these tests, whose names are prefixes:
 | `bootstrap_via_fallback_guard` | the first contact is one fallback entry, for the consensus and the microdescriptor set, and every later one is the client's guard, which is not in the fallback list |
 | `refresh_from_own_guard` | a client that starts or wakes up with a sample and an expired pair contacts its guards and no fallback entry, however old the pair is, also while no guard answers and with a clock that is 36 days ahead; before the new pair it builds only 1-hop directory circuits; after HANDSHAKE_FAILED from its guards it uses the list, and keeps its sample |
 | `guards_offline_adds_no_relay` | with 20 members and every path cut for 5 minutes, 1 hour and 1 day, in turn with and without a box beside the client that answers every datagram itself, also with a LINK_AUTH of its own identity: only the 3 guards in use are ever sent a datagram, a round begins 1 minute after the last one, and at most 1 minute after the paths are back the first relay asked is the primary, which then serves |
-| `guards_refusing_use_backup` | the primary answers every CREATE with RESOURCE_LIMIT: circuits stand through the backup at once, and the primary is asked again after the waits of rule 1; when all 3 refuse for a day, no fourth relay is sent a datagram; when the primary stops refusing, new circuits go through it |
-| `guards_failed_add_one_member` | all 3 answer HANDSHAKE_FAILED, or 2 of them are dead and the third refuses: the fourth member is asked after 10 minutes and not before, the fifth 10 minutes later; if one round of these 10 minutes has no answer, the time starts again; when the primary serves again, it carries the new circuits |
+| `guards_refusing_use_backup` | the primary answers every CREATE with RESOURCE_LIMIT: circuits stand through the backup at once, and the primary is asked again after the waits of rule 1; when all 3 refuse for a day, no fourth relay is sent a datagram; when the primary stops refusing, new circuits go through it. The same with a guard that refuses the QUIC connection: with the primary answering RESOURCE_LIMIT and both backups refusing the connection, with all 3 refusing it while E answers, and with a device clock 31 days ahead, no fourth relay is sent a datagram in a day |
+| `guards_dead_end_use_backup` | the primary answers CREATE and closes every EXTEND, or swallows it: after 3 dead ends with 2 different middles the circuits stand through the backup, within 40 seconds of the first of the 3 CREATEs; 3 dead ends with one middle change nothing; when all 3 guards do this for a day, no fourth relay is sent a datagram; when the primary extends again, new circuits go through it; a directory fetch through it works all the time |
+| `guards_failed_add_one_member` | all 3 answer HANDSHAKE_FAILED, or 2 of them are dead and the third refuses: the fourth member is asked after 10 minutes and not before, the fifth 10 minutes later; if one round of these 10 minutes has no answer, the time starts again; if the fourth member refuses, no fifth is asked; when the primary serves again, it carries the new circuits. The same when all requests are directory circuits with an expired pair |
 | `guards_dead_link_replaced` | a guard whose open link has died is reached over a new link in the same attempt, and no backup is asked |
-| `first_contact_three_entries` | without a network a client asks the same 3 entries of the fallback list however long it runs; with one entry that answers and serves an expired consensus it replaces dead entries and stops at 3 that have proved their identity, also after a restart |
-| `e_refused_uses_backup` | E answers every CREATE with REFUSED or RESOURCE_LIMIT: the join stands through the backup E and E keeps its place; when both refuse, the join ends with UNAVAILABLE, a later join asks both again, and after 24 hours the pair is the same; with a backup E that shares a family with a web guard in use, that guard is left out and no fourth member of the sample is sent a datagram |
-| `e_failure_needs_network` | E and its backup are silent: with a web guard that answers, E_UNREACHABLE is set after 10 minutes and a new pair is drawn after 24 hours; with the web guard silent as well, E_UNREACHABLE is set and the pair stays |
+| `first_contact_three_entries` | without a network a client asks the same 3 entries of the fallback list however long it runs; with one entry that answers and serves an expired consensus it replaces dead entries and stops at 3 that have proved their identity, also after a restart; entries that refuse the connection are never replaced, also not after 10 restarts; with a clock 25 or 31 days ahead no more than 3 entries whose LINK_AUTH held, by the clock or not, are sent a datagram |
+| `e_refused_uses_backup` | E answers every CREATE with REFUSED or RESOURCE_LIMIT: the join stands through the backup E and E keeps its place; when both refuse, the join ends with UNAVAILABLE, a later join asks both again, and after 24 hours the pair is the same; with a backup E that shares a family with a web guard in use, that guard is left out and no fourth member of the sample is sent a datagram. The same when both refuse the QUIC connection and the web guard answers |
+| `e_dead_end_uses_backup` | E answers CREATE and closes the EXTEND to M, or swallows it: the join stands through the backup E, after 10 seconds at the latest plus the time of one build; after 3 such joins with 2 different Ms E stands behind the backup, after 3 with one M it does not; when both come to dead ends, the join ends with CLOSED and the pair and its order stay, also after 24 hours |
+| `e_failure_needs_network` | E and its backup are silent: with a web guard that answers, E_UNREACHABLE is set after 10 minutes and a new pair is drawn after 24 hours; with the web guard silent as well, E_UNREACHABLE is set and the pair stays. A join through E followed by 30 minutes on that circuit does not set E_UNREACHABLE |
 | `e_not_in_consensus_counts_as_failed` | E leaves the consensus: the backup is used and E is sent nothing; both leave: E_UNREACHABLE at once, and a new pair when both were last usable 2 days ago, once in 30 days |
 | `refresh_old_consensus_next_guard` | a refresh at a guard that still serves the client's own consensus keeps the valid pair and goes to the next guard in use, and circuits stay on the first; when all guards in use serve the old one, the client asks them again after the waiting times and contacts no other relay; a pair that expires while the client runs causes a fetch at once |
 | `guard_sample_small_pool` | on the public network, 25 equal guards in 25 ASes and families give a sample of 20, and a new member when one expires; 10 relays in 10 families give E and a backup; 9 guards are refused |
