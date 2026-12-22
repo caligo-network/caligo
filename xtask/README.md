@@ -42,7 +42,7 @@ Changes: renamed two functions
 
 Compares every `unsafe` block of `caligo-ffi` with `docs/unsafe-ledger.md`. A row names the file, the function, the invariant and the Miri test. Tests that Miri skips are in the second table of the ledger. An `unsafe` block in any other crate is a finding.
 
-The named test must be one that Miri runs: not ignored, and under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. The only use of `miri` allowed in `caligo-ffi` is `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`.
+The named test must be one that Miri runs: not ignored, and under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. A `cfg_attr` that holds `ignore`, `cfg`, `cfg_attr` or `path` counts as a `cfg`, whatever its condition. The only use of `miri` allowed in `caligo-ffi` is exactly `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`.
 
 ## comment-scan `<path>...`
 

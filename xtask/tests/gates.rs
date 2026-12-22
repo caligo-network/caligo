@@ -284,6 +284,21 @@ fn selftest_unsafe_ledger() -> Checked {
     fixture
         .xtask(&["unsafe-ledger"])?
         .fails_with(&["miri-test-missing"]);
+    for switch in [
+        "cfg_attr(debug_assertions, ignore = \"slow\")",
+        "cfg_attr(debug_assertions, cfg(windows))",
+        "cfg_attr(not(feature = \"slow\"), ignore)",
+    ] {
+        let on_test = source.replace("#[test]", &format!("#[test]\n#[{switch}]"));
+        let on_module = inside.replace("cfg(CONDITION)", switch);
+        let on_file = format!("#![{switch}]\n{source}");
+        for planted in [on_test, on_module, on_file] {
+            fixture.write(file, &planted)?;
+            fixture
+                .xtask(&["unsafe-ledger"])?
+                .fails_with(&["miri-test-missing"]);
+        }
+    }
     fixture.write(file, "pub fn read() { unsafe { b() } }\n")?;
     let apart = "crates/caligo-ffi/tests/reads.rs";
     fixture.write(apart, "#![cfg(not(miri))]\n#[test]\nfn reads() {}\n")?;

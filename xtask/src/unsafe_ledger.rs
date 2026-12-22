@@ -6,6 +6,7 @@ use std::path::Path;
 const LEDGER: &str = "docs/unsafe-ledger.md";
 const CRATE: &str = "crates/caligo-ffi/";
 const SKIPS_MIRI: [&[u8]; 6] = [b"[", b"cfg_attr", b"(", b"miri", b",", b"ignore"];
+const SWITCHES: [&[u8]; 4] = [b"ignore", b"cfg", b"cfg_attr", b"path"];
 const ONLY_TESTS: [&[u8]; 5] = [b"[", b"cfg", b"(", b"test", b")"];
 
 struct Block {
@@ -166,7 +167,7 @@ fn compare_blocks(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
         });
         if !runs {
             let why = format!("the row {place} names no test that Miri runs");
-            let fix = "name a #[test] function of caligo-ffi that is not ignored and is under no cfg but cfg(test)";
+            let fix = "name a #[test] function of caligo-ffi that is not ignored and is under no cfg but cfg(test), also not through cfg_attr";
             findings.push(finding(LEDGER, 0, "miri-test-missing", why, fix));
         }
     }
@@ -229,7 +230,7 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
             b"#" if word(place + 1) == b"[" => {
                 let attribute = attribute(&code, place + 1);
                 place += attribute.len() + 1;
-                if attribute.contains(&&b"miri"[..]) && !attribute.starts_with(&SKIPS_MIRI) {
+                if attribute.contains(&&b"miri"[..]) && !skips_miri(&attribute) {
                     found.miri.push((file.to_owned(), token.line));
                 }
                 attributes.push(attribute);
@@ -265,9 +266,7 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
                         file: file.to_owned(),
                         name: name.clone(),
                         line: token.line,
-                        without_miri: attributes
-                            .iter()
-                            .any(|attribute| attribute.starts_with(&SKIPS_MIRI)),
+                        without_miri: attributes.iter().any(|attribute| skips_miri(attribute)),
                         ignored: attributes
                             .iter()
                             .any(|attribute| attribute.get(1) == Some(&&b"ignore"[..])),
@@ -325,8 +324,22 @@ fn attribute<'a>(code: &[(&'a [u8], &Token)], from: usize) -> Vec<&'a [u8]> {
         .collect()
 }
 
+fn skips_miri(attribute: &[&[u8]]) -> bool {
+    match attribute.strip_prefix(&SKIPS_MIRI) {
+        Some([end]) => *end == b")",
+        Some([equals, _, end]) => *equals == b"=" && *end == b")",
+        _ => false,
+    }
+}
+
 fn is_condition(attribute: &[&[u8]]) -> bool {
-    attribute.get(1) == Some(&&b"cfg"[..]) && attribute != ONLY_TESTS
+    match attribute {
+        [_, name, ..] if *name == b"cfg" => attribute != ONLY_TESTS,
+        [_, name, rest @ ..] if *name == b"cfg_attr" => {
+            !skips_miri(attribute) && rest.iter().any(|word| SWITCHES.contains(word))
+        }
+        _ => false,
+    }
 }
 
 fn conditional(frames: &[Frame], attributes: &[Vec<&[u8]>]) -> bool {
@@ -374,7 +387,13 @@ mod tests {
              #[cfg(test)] mod f { #[test] fn g() {} }
              #[cfg(loom)] mod h { mod i { #[test] fn j() {} } mod k; }
              mod l { #![cfg(windows)] #[test] fn m() {} }
-             #[test] #[cfg(unix)] fn n() {}",
+             #[test] #[cfg(unix)] fn n() {}
+             #[test] #[cfg_attr(debug_assertions, ignore = \"slow\")] fn o() {}
+             #[test] #[cfg_attr(unix, allow(dead_code), cfg(windows))] fn p() {}
+             #[cfg_attr(unix, cfg_attr(unix, cfg(windows)))] mod q { #[test] fn r() {} }
+             mod s { #![cfg_attr(unix, cfg(windows))] #[test] fn t() {} }
+             #[cfg_attr(unix, path = \"v.rs\")] mod u;
+             #[test] #[cfg_attr(unix, allow(dead_code))] fn w() {}",
         );
         let shown: Vec<(&str, bool, bool, bool)> = found
             .tests
@@ -394,11 +413,17 @@ mod tests {
                 ("j", false, false, true),
                 ("m", false, false, true),
                 ("n", false, false, true),
+                ("o", false, false, true),
+                ("p", false, false, true),
+                ("r", false, false, true),
+                ("t", false, false, true),
+                ("w", false, false, false),
             ]
         );
         assert!(found.miri.is_empty());
         assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k.rs"));
         assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k/mod.rs"));
+        assert!(found.in_conditional_module("crates/caligo-ffi/src/u.rs"));
         assert!(!found.in_conditional_module("crates/caligo-ffi/src/f.rs"));
     }
 
@@ -410,6 +435,7 @@ mod tests {
             "#![cfg(not(miri))]",
             "fn a() { if cfg!(miri) { return; } }",
             "#[cfg_attr(miri, path = \"b.rs\")] mod a;",
+            "#[cfg_attr(miri, ignore, cfg(windows))] mod a { #[test] fn b() {} }",
         ] {
             assert_eq!(read(source).miri.len(), 1, "{source}");
         }
