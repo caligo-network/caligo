@@ -93,7 +93,9 @@ Only then does it read the data. A header with length 13, command DATA and strea
 
 **Sender.** I is the initiator, R the relay end, B either.
 
-**Body size** is the size after reassembly. Its upper end is the command's **maximum**, which the fragment rules use. A command whose maximum is 487 or less is never fragmented, so MORE on it closes the circuit. Where the table says "at most", the file named under "Layout" gives the exact size or sizes, and any other size closes the circuit. A counted command (section SENDME) never has a maximum above 15,097 bytes, which is 31 cells, so that a message always fits into the smallest window planned.
+**Body size** is the size after reassembly. Its upper end is the command's **maximum**, which the fragment rules use. A command whose maximum is 487 or less is never fragmented, so MORE on it closes the circuit. Where the table says "at most", the file named under "Layout" gives the exact size or sizes, and any other size closes the circuit. SVC_DATA is the exception: the hub checks only the maximum, and the two end points check the size as `hub.md` says.
+
+**Counted commands** (section SENDME) never have a maximum above 15,097 bytes, which is 31 cells. When every cell has arrived, at most 30 counted cells are still without a SENDME, so at least 94 of the window of 124 are free, and a message of 31 cells can always start sooner or later. A version with a window below 61 cells would need a smaller maximum or another rule for starting a message.
 
 | Value | Command | Id | Sender | Body size | Layout |
 |---|---|---|---|---|---|
@@ -127,12 +129,12 @@ Only then does it read the data. A header with length 13, command DATA and strea
 | `0x3A` | HUB_HOST_CHANGE | Z | B | at most 158 | `hub.md` |
 | `0x3B` | HUB_QUERY | Z | I | at most 104 | `hub.md` |
 | `0x3C` | HUB_ELECTED | Z | R | at most 10,789 | `hub.md` |
-| `0x3D` | HUB_PING | Z | B | at most 8 | `hub.md` |
-| `0x3E` | HUB_PONG | Z | B | at most 8 | `hub.md` |
-| `0x3F` | HUB_PEER | C | R | at most 433 | `hub.md` |
+| `0x3D` | HUB_PING | Z | R | at most 8 | `hub.md` |
+| `0x3E` | HUB_PONG | Z | I | at most 8 | `hub.md` |
+| `0x3F` | HUB_PEER | C | R | at most 200 | `hub.md` |
 | `0x40` | SVC_ATTACH | Z | I | at most 96 | `hub.md` |
 | `0x41` | SVC_ATTACHED | Z | R | exactly 0 | `hub.md` |
-| `0x42` | SVC_DATA | C | B | at most 15,097 | `hub.md` |
+| `0x42` | SVC_DATA | C | B | at most 14,630 | `hub.md` |
 | `0x43` | SVC_CLOSE | C | B | at most 1 | `hub.md` |
 | `0x44` | SVC_OPEN | Z | I | at most 32 | `hub.md` |
 
@@ -322,8 +324,8 @@ A relay's proof that it holds the identity it is listed under. Only relays and d
 
 - Bytes 1,984 to 7,356 (5,373 bytes) are the signing-key certificate. Other documents may carry the same 5,373 bytes.
 - The message has no version field. The labels inside both signatures carry the version (`link.md`).
-- The role byte and the TLS key that the link signature covers are not sent, because both ends know them.
-- **The timestamp lies in the certificate's window.** After the size, a decoder checks that valid from ≤ timestamp < valid until. Otherwise it closes the link with PROTOCOL, before any signature is checked. The rule compares three fields of the message with each other and uses no clock. If valid from is not below valid until, no timestamp passes.
+- The role byte, the two fingerprints, the exporter value and the TLS key that the link signature covers are not sent, because the verifier knows them or computes them (`link.md`).
+- **The timestamp lies in the certificate's window.** After the size, a decoder checks that valid from ≤ timestamp < valid until. Otherwise it closes the link with PROTOCOL, before any signature is checked. The rule compares three fields of the message with each other and uses no clock. If valid from is not below valid until, no timestamp passes. A client that refuses the message sends the close code NONE instead, here as for every failed check of LINK_AUTH (`link.md`, section Checks).
 - A decoder refuses no other value in this layout by itself. The comparison of the certificate with the current time, its longest lifetime, the fingerprint, the signatures, the order of these checks and their close codes are in `link.md`.
 
 With valid from 1,000,000 and valid until 3,592,000 (30 days later), a decoder decides:
@@ -405,22 +407,24 @@ A stream is one TCP connection through an exit, one name lookup, or one director
 **Stream ids.**
 - Only the initiator opens streams, with BEGIN, RESOLVE or BEGIN_DIR.
 - The first stream id on a circuit is 1. Each later one is larger than all earlier ones. An id is never used twice on a circuit, and after 65,535 the initiator uses another circuit.
-- An opening command whose id is not larger than every id seen before closes the circuit.
+- An opening command opens its id, also if the relay end then refuses it with END. Ids may be skipped.
+- An opening command whose id is not larger than every id opened before closes the circuit.
 - Any other stream command whose id is larger than every id opened so far closes the circuit.
-- A stream command for an id that was open once and is closed now is discarded, because it may have crossed an END. Its cell still counts against the window.
+- Any other stream command whose id is not larger than the largest one opened, and is not open now, is discarded. It makes no difference whether the stream is closed, in which case the command may have crossed an END, or whether the id was skipped. The cell of a discarded DATA still counts against the window. After BEGIN with id 1 and BEGIN with id 5, DATA with id 3 is discarded, and DATA with id 6 closes the circuit.
 - A circuit has at most 256 open streams. The relay end answers a further one with END, reason RESOURCE_LIMIT.
 
-**Which commands an open stream takes.**
+**Which commands an open stream takes.** "From the start" means from the opening command on, before any answer.
 
-| Opened by | Relay end answers | Then |
+| Opened by | From the initiator | From the relay end |
 |---|---|---|
-| BEGIN | CONNECTED or END | DATA, XOFF, XON in both directions, until an END |
-| RESOLVE | RESOLVED or END | nothing; RESOLVED closes the stream |
-| BEGIN_DIR | CONNECTED or END | as `dir.md` says |
+| BEGIN | DATA and END from the start; XOFF and XON once the relay end has sent CONNECTED | CONNECTED, END, XOFF and XON from the start; DATA after its CONNECTED |
+| RESOLVE | END from the start | RESOLVED or END; RESOLVED closes the stream as END does |
+| BEGIN_DIR | END from the start; the rest as `dir.md` says | CONNECTED or END, then as `dir.md` says |
 
 - The relay end sends CONNECTED once. A second one, or DATA from the relay end before it, closes the circuit.
-- The initiator may send DATA before it has CONNECTED. The relay end keeps it, within the window, and passes it on once the connection stands.
-- A command that does not fit the kind of stream closes the circuit.
+- The initiator may send DATA before it has CONNECTED. The relay end keeps it, within the window, and passes it on once the connection stands. If it then holds more than the limit below, it sends XOFF, also before CONNECTED, and XON when it has passed enough on.
+- An END from the initiator before the answer gives the stream up, for example after a timeout. The relay end stops the connection attempt or the lookup, drops the data it holds, and does not answer. An answer that was already on its way is discarded by the rule for ids above.
+- A command that does not fit the kind of stream or the table closes the circuit.
 
 **BEGIN.** Body of 6 to 258 bytes:
 
@@ -492,7 +496,7 @@ The initiator always sends DONE, whatever the cause, so its reason tells the exi
 
 ## End-to-end packet
 
-Two peers of a session, or a client and a service, protect what they send each other with a layer that no relay can remove. One packet is the body of one HUB_DATA message:
+Two peers of a session, or a client and a service, protect what they send each other with a layer that no relay can remove. One packet is the body of one HUB_DATA message, or one entry of the list in an SVC_DATA body (`hub.md`, section Service hubs):
 
 | Offset | Size | Field |
 |---|---|---|
@@ -512,14 +516,14 @@ A message on a reliable ordered (RO) channel can be up to 1 MiB, and a frame can
 **Sender.**
 - Every chunk except the last carries exactly 1,429 bytes and has MORE_CHUNKS set.
 - The last chunk carries the remaining 1 to 1,429 bytes and has it clear. A message whose size is a multiple of 1,429 ends with a full chunk.
-- A message of 1,429 bytes or less is one chunk with MORE_CHUNKS clear. Only an empty message has a chunk of length 0.
+- A message of 1,429 bytes or less is one chunk with MORE_CHUNKS clear. There are no empty messages, so no chunk has length 0.
 - The chunks of a message have consecutive sequence numbers on their channel, and no chunk of another message on that channel comes between them. Frames of other channels may.
 - A message has at most 1,048,576 bytes: at most 734 chunks, the last of a full-size message with 1,119 bytes.
 
 **Receiver.** It takes the chunks of a channel in the order of their sequence numbers; `game.md` says how gaps and repeats are handled. For each chunk:
 
 1. A length above 1,429, or MORE_CHUNKS with a length other than 1,429, is an error.
-2. A chunk of length 0 while a message is open is an error.
+2. A length of 0 is an error.
 3. If the bytes so far plus this chunk exceed 1,048,576, it is an error.
 4. If the bytes would exceed a memory cap of `game.md`, the chunk is not acknowledged and not kept. This is not an error: the sender sends it again later.
 5. Only now is memory for this chunk reserved, by an allocation that may fail, and the chunk appended. The buffer is never sized for a message in advance.

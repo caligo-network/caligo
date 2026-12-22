@@ -48,7 +48,7 @@ Integers are big-endian. Every key, point and ciphertext enters a hash as the ex
 
 ## Client message
 
-The client knows `ID` and `B` from the consensus documents it has accepted. Before its first consensus it takes them from the fallback list (`docs/spec/dir.md`), for a 1-hop directory circuit only. It uses no other source for `B`, and never one that a relay hands it.
+The client knows `ID` and `B` from the consensus documents it has accepted. If they have expired, it uses them for one thing only: a 1-hop directory circuit to one of its guards (`docs/spec/dir.md`, section BEGIN_DIR). Before its first consensus it takes `ID` and `B` from the fallback list (`docs/spec/dir.md`), for a 1-hop directory circuit only. A client that has dropped the documents it kept counts as a client before its first consensus. It uses no other source for `B`, and never one that a relay hands it.
 
 1. Make a fresh `x` from the OS random generator, and `X = X25519(x, 9)`.
 2. Make a fresh ML-KEM-768 key pair with FIPS 203 `ML-KEM.KeyGen`: `(EK, DK)`.
@@ -260,7 +260,7 @@ Which cells count, how often a SENDME is sent and the window are in `docs/spec/w
 - A relay makes a new onion key pair every 28 days (2,419,200 s) from the OS random generator.
 - From that moment the new key is the current one. The relay publishes it at once, as `docs/spec/dir.md` describes.
 - The key it replaces stays accepted for 7 more days (604,800 s) and is then erased. So a relay accepts at most two onion keys, and no onion private key lives longer than 35 days.
-- A client uses only the key in the consensus documents it currently accepts. The overlap covers clients whose documents are older than the rotation.
+- A client uses only the key in the consensus documents it currently accepts, or, for a directory circuit to one of its guards, the key in an expired pair of documents that it has kept (`docs/spec/dir.md`, section BEGIN_DIR). The overlap covers clients whose documents are older than the rotation.
 - A relay that suspects its key has leaked makes a new one and erases the old one without an overlap. Clients with older documents then fail with HANDSHAKE_FAILED until they fetch new ones.
 - An onion private key is never derived from another key, never reused after a rotation and never used for anything but this handshake.
 - Under the test network root of day 1 the consensus is static, so an onion key holds as long as that consensus does. Rotation starts with voting (M1a).
