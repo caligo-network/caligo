@@ -10,3 +10,4 @@
 | 2026-12-22 | P1-T1b | claude-opus-5-6 high | claude-opus-5-6 high | rooms/x-P1-T1b/ | pending |
 | 2026-12-22 | P1-T6b | claude-opus-5-6 high | claude-opus-5-6 high | rooms/x-P1-T6b/ | pending |
 | 2026-12-22 | P1-T4c | claude-opus-5-6 high | claude-opus-5-6 high | rooms/x-P1-T4c/ | pending |
+| 2026-12-22 | P1-T5c | claude-opus-5-6 high | claude-opus-5-6 high | rooms/x-P1-T5c/ | pending |
