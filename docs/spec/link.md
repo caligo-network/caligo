@@ -22,7 +22,7 @@ Every line is a requirement. "Test" names the test of P2-T3 that covers it.
 |---|---|---|
 | Version | TLS 1.3 only, inside QUIC version 1 | `wire_image_v1` |
 | Key exchange | X25519MLKEM768 (`0x11ec`) only, and one key share for it. Neither side has another group, so there is nothing to downgrade to | `group_only_x25519mlkem768` |
-| HelloRetryRequest | Never sent. An initiator that got one closes the connection (rustls reports it as `HandshakeKind::FullWithHelloRetryRequest`) | `group_only_x25519mlkem768` |
+| HelloRetryRequest | Refused on both sides. An initiator always sends the key share, so it never causes one. A responder's rustls still answers a foreign ClientHello that lists the group without a share for it with a HelloRetryRequest, and no setting turns that off. So when the TLS handshake is complete, an endpoint whose rustls reports `HandshakeKind::FullWithHelloRetryRequest` closes the connection. A responder does so before it opens the link stream | `group_only_x25519mlkem768` |
 | Cipher suites offered | In this order: `TLS_AES_256_GCM_SHA384` (`0x1302`), `TLS_CHACHA20_POLY1305_SHA256` (`0x1303`), `TLS_AES_128_GCM_SHA256` (`0x1301`) | `wire_image_v1` |
 | Cipher suites accepted | The responder picks `0x1302` or `0x1303`, the first of the two in the initiator's order. It never picks `0x1301`. An initiator closes the connection if `0x1301` was picked | `wire_image_v1` |
 | Initial packets | AES-128-GCM with the keys of RFC 9001 section 5.2, as QUIC version 1 fixes. This is the only use of the third suite | `rfc9001_initial` |
@@ -123,12 +123,12 @@ quinn-proto's defaults are never used.
 | Relay link | `relay-link-streams`, 8,192 on day 1 | `relay-link-window`, 64 MiB on day 1 | 126,232 |
 
 - **Stream window.** Twice the end-to-end window of 124 cells: 2 × 124 × 509 = 126,232 bytes.
-- **What the initiator advertises first** is always the table of the first flight: 4 MiB and 80 streams. After LINK_AUTH has verified, caligod raises its connection window to 16 MiB with `set_receive_window`. A relay raises both values to those of a relay link with `set_receive_window` and `set_max_concurrent_streams`. These changes travel inside 1-RTT encryption.
-- **What the responder grants.** It cannot tell one client from another, so it grants every accepted link 128 bidirectional streams and a window of 4 MiB. When the initiator has proved with LINK_AUTH that it is a relay, the responder raises both to those of a relay link.
+- **What the initiator advertises first** is always the table of the first flight: 4 MiB and 80 streams. After LINK_AUTH has verified, caligod raises its connection window to 16 MiB with `set_receive_window`, and a server-mode initiator (M2) raises its own to 8 MiB in the same way. A relay raises both values to those of a relay link with `set_receive_window` and `set_max_concurrent_streams`. These changes travel inside 1-RTT encryption.
+- **What the responder grants.** It cannot tell one client from another, so it grants every accepted link 136 bidirectional streams, the most that a client row allows (128 + 8), and a window of 4 MiB. When the initiator has proved with LINK_AUTH that it is a relay, the responder raises both to those of a relay link.
 - **What an endpoint opens.** At most the number of circuit streams in its row, however many the other side grants. A client that needs more opens a second link to the same relay.
 - **Unidirectional streams:** 0 on every link.
 - **Send window** (local, not on the wire): the connection receive window of the row.
-- **Consensus parameters.** `relay-link-streams` is 128 to 65,536. `relay-link-window` is 4,194,304 to 268,435,456 bytes. A higher value applies to open links at once, a lower one to new links only.
+- **Consensus parameters.** `relay-link-streams` is 136 to 65,536. `relay-link-window` is 4,194,304 to 268,435,456 bytes. A higher value applies to open links at once, a lower one to new links only.
 
 ### Other settings
 
@@ -151,7 +151,7 @@ quinn-proto's defaults are never used.
 A link closes with a QUIC application close whose code is a number of the table in `docs/spec/wire.md`, section Circuit close codes, and whose reason phrase is empty. A link uses: NONE, PROTOCOL, INTERNAL, RESOURCE_LIMIT, IDENTITY, HANDSHAKE_FAILED, TIMEOUT and SHUTDOWN.
 
 - HANDSHAKE_FAILED: a finished TLS handshake that breaks a line of [TLS settings](#tls-settings), such as the suite or a HelloRetryRequest. A TLS failure during the handshake closes with QUIC's own CRYPTO_ERROR.
-- IDENTITY: a check of LINK_AUTH that is not about its format.
+- IDENTITY: a check of LINK_AUTH that is not about its format. Only a relay or an authority sends it. A client sends NONE for every failed check of LINK_AUTH (section [Checks](#checks)).
 - PROTOCOL: a message or stream that this file or `docs/spec/wire.md` does not allow.
 
 ## Certificate template
@@ -288,32 +288,34 @@ The **link stream** carries LINK_AUTH, NETINFO and PADDING. It is the first bidi
 
 ### Signature
 
-The message that the signing key signs is 124 bytes:
+The message that the signing key signs is 156 bytes in both roles:
 
 ```text
-"caligo-link-auth-v1" | role u8 | fingerprint 32 | exporter 32 | tls key 32 | timestamp u64
+"caligo-link-auth-v1" | role u8 | fingerprint 32 | peer 32 | exporter 32 | tls key 32 | timestamp u64
 ```
 
 | Field | Value |
 |---|---|
 | role | 1 if the signer is the responder, 2 if it is the initiator |
 | fingerprint | The signer's own identity fingerprint |
+| peer | If the signer is the initiator: the identity fingerprint of the responder, whose LINK_AUTH it has verified by then. If the signer is the responder: 32 zero bytes, because it does not know yet who the initiator is |
 | exporter | 32 bytes of the TLS 1.3 exporter (RFC 8446 section 7.5) of this connection, label `EXPORTER-caligo-link-v1`, context empty |
 | tls key | The Ed25519 public key in the TLS certificate of this connection, bytes 103 to 134. It is the responder's key in both roles |
 | timestamp | The signer's clock, as sent in the message |
 
-Role, fingerprint, exporter and tls key are not sent as such. The verifier fills in its own view of them: the role that the peer has, the fingerprint of the identity key received, its own exporter value, and the certificate it saw or sent.
+Role, fingerprint, peer, exporter and tls key are not sent as such. The verifier fills in its own view of them: the role that the signer has, the fingerprint of the identity key received, as `peer` its own fingerprint if it is the responder and 32 zero bytes if it is the initiator, its own exporter value, and the certificate it saw or sent.
 
 - **exporter** binds the signature to this connection. It depends on the key exchange and on every handshake message up to the server's Finished. A middleman has a different value on each side.
 - **tls key** makes that binding explicit for the certificate.
 - **role** stops reflection. Both ends share the exporter, so without it the responder's signature could be sent back to it as the initiator's.
 - **fingerprint** ties the signature to one identity, even if one signing key were certified under two.
+- **peer** names the relay that the initiator has accepted. A responder refuses an initiator that has accepted another relay on the same connection.
 
 The exporter value is a secret of the connection. It is used for nothing else, never sent, never logged, and erased after the check.
 
 ### Checks
 
-The verifier runs these in this order. All must pass, or it closes the link and uses nothing from it.
+The verifier runs these in this order. All must pass, or it closes the link and uses nothing from it. A relay or an authority closes with the code given. A client closes with NONE, whichever check failed, and keeps the code given as the cause that it records for itself.
 
 1. The message decodes by the rules of `docs/spec/wire.md`, which include that the timestamp lies inside the certificate's window. Otherwise PROTOCOL.
 2. The fingerprint computed from the identity key is the expected one. Otherwise IDENTITY.
@@ -323,9 +325,9 @@ The verifier runs these in this order. All must pass, or it closes the link and 
 3. The signing key certificate passes [its checks](#signing-key-certificate). Otherwise IDENTITY.
 4. The link signature verifies under the signing key in the certificate, over the message above. Otherwise IDENTITY.
 
-**The clock.** The timestamp is not compared with the verifier's clock, and it does not make the signature fresh; the exporter does. If everything holds but step 4 of the certificate check, one of the two clocks is wrong or the relay runs on an expired key. The link closes all the same. To tell this case from others, a client runs check 4 also when only the time was wrong, and then reports "clock or relay certificate" with the timestamp, so that a user with a wrong clock learns the cause. It never adjusts its clock and never tells the relay.
+**The clock.** The timestamp is not compared with the verifier's clock, and it does not make the signature fresh; the exporter does. If everything holds but step 4 of the certificate check, one of the two clocks is wrong or the relay runs on an expired key. The link closes all the same. To tell this case from others, a client runs check 4 also when only the time was wrong, and then reports "clock or relay certificate" with the timestamp, so that a user with a wrong clock learns the cause. It never adjusts its clock and never tells the relay the cause.
 
-**After a failure** with IDENTITY, a client counts the relay as unreachable. It never goes on without LINK_AUTH and has no setting to do so.
+**After a failure** with the cause IDENTITY, a client counts the relay as unreachable. It never goes on without LINK_AUTH and has no setting to do so.
 
 ## Rotation
 
@@ -350,7 +352,7 @@ This section lists what the model of LINK_AUTH has to show. Nothing here is prov
 
 | Event | When |
 |---|---|
-| `Sign(ID, role, e, tk, ts)` | An honest relay `ID` signs a LINK_AUTH message |
+| `Sign(ID, role, peer, e, tk, ts)` | An honest relay `ID` signs a LINK_AUTH message. `peer` is `0`, the 32 zero bytes, if `role` is 1 |
 | `AcceptResponder(c, ID, e, tk, ts)` | An initiator's checks of the responder's LINK_AUTH all pass |
 | `AcceptInitiator(c, IDr, ID, e, tk, ts)` | The checks of responder `IDr` of an initiator's LINK_AUTH all pass |
 | `AppSend(c)`, `CircuitRead(c)` | An endpoint sends an application byte, or a responder acts on a circuit stream |
@@ -370,9 +372,9 @@ A lemma holds under exactly the conditions that its statement names. One that na
 | Lemma | Statement |
 |---|---|
 | `la_executable` | There is a trace with `AcceptResponder`, `AcceptInitiator` and `AppSend` on one relay link, and one with `AcceptResponder` and `AppSend` on a client link, with no reveal and nothing broken |
-| `la_responder_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptResponder(c, ID, e, tk, ts)` has its own earlier `Sign(ID, 1, e, tk, ts)` with the same values |
-| `la_initiator_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptInitiator(c, IDr, ID, e, tk, ts)` has its own earlier `Sign(ID, 2, e, tk, ts)` with the same values |
-| `la_mutual_agreement` | If `AcceptInitiator(c, IDr, ID, e, tk, ts)` happens, `ID` and `IDr` are clean, signatures hold and key exchange holds, then `ID` had an earlier `AcceptResponder` for `IDr` with the same `e` and `tk` |
+| `la_responder_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptResponder(c, ID, e, tk, ts)` has its own earlier `Sign(ID, 1, 0, e, tk, ts)` with the same values |
+| `la_initiator_authentication` | Injective agreement: if `ID` is clean and signatures hold, each `AcceptInitiator(c, IDr, ID, e, tk, ts)` has its own earlier `Sign(ID, 2, IDr, e, tk, ts)` with the same values |
+| `la_mutual_agreement` | If `AcceptInitiator(c, IDr, ID, e, tk, ts)` happens, `ID` and `IDr` are clean and signatures hold, then `ID` had an earlier `AcceptResponder` for `IDr` with the same `e` and `tk` |
 | `la_no_middleman` | If `AcceptResponder(c, ID, e, tk, ts)` happens, `ID` is clean, signatures hold and key exchange holds, then the attacker never knows `e` or the traffic keys of `c`, also when `RevealTLS(ID)` came first, and also when `ID` is revealed later |
 | `la_no_reflection` | No endpoint accepts a LINK_AUTH that it signed itself. If `ID` is clean and signatures hold, no signature that `ID` made with one role is accepted for the other |
 | `la_no_payload_before_auth` | Each `AppSend(c)` of an initiator comes after an `AcceptResponder` on `c`. Each `CircuitRead(c)` that a responder counts as coming from relay `ID` comes after an `AcceptInitiator` for `ID` on `c` |
@@ -382,12 +384,13 @@ A lemma holds under exactly the conditions that its statement names. One that na
 
 `la_no_middleman` is the reason for signing on every connection: a stolen 24-hour TLS key is useless, and an attacker who breaks elliptic curves during the handshake still cannot pose as a guard.
 
-`la_mutual_agreement` needs the key exchange because the initiator's signature does not name the responder. If both halves were broken, a dishonest relay that the initiator wanted to reach could pass the connection on to `IDr` and replace the LINK_AUTH of `IDr` by its own over the same `e` and `tk`. `IDr` would then accept an initiator that had accepted another relay.
+`la_mutual_agreement` does not need the key exchange, because the initiator's signature names the responder. Without the field `peer`, and with both halves of the key exchange broken, a dishonest relay that the initiator wanted to reach could pass the connection on to `IDr` and replace the LINK_AUTH of `IDr` by its own over the same `e` and `tk`. `IDr` would then accept an initiator that had accepted another relay. With the field, the signature names that other relay, and check 4 of `IDr` fails.
 
 **Not claimed.**
 
-- Once both halves of the signature are broken, nothing is claimed about who the peer is. Once both halves of the key exchange are broken, nothing is claimed about secrecy, or about which responder a relay had accepted.
+- Once both halves of the signature are broken, nothing is claimed about who the peer is. Once both halves of the key exchange are broken, nothing is claimed about secrecy.
 - LINK_AUTH does not hide that a host is a Caligo relay. Anyone who connects receives its identity.
 - It proves which relay the peer is, not that the relay is honest.
+- A client does not say why it refused a LINK_AUTH, but the relay sees whether it accepted. A dishonest relay chooses the window of its own certificate, so on each link it can learn whether the client's clock lies inside that window.
 - The first flight looks the same for every Caligo client. It does not look like a browser's.
 - That clients send no identity follows from the message formats. It is a check on code (`wire_image_v1`, `docs/spec/wire.md` section No client clock), not a lemma.
