@@ -16,6 +16,16 @@ The rules that `scripts/xc xtask check-edit` and `scripts/xc xtask ci` apply, an
 
 The set is versioned here, so it changes only by a commit. It repeats the `[workspace.lints.clippy]` list of `Cargo.toml`, so a crate whose manifest has no `[lints]` table is judged by the same rules. A lint that costs more than it gives is removed with the reason in the commit message.
 
+The stricter lints that only `caligo-crypto`, `caligo-wire`, `caligo-proto` and `caligo-game` have are in their manifests, and `deps-check` fails when one is gone.
+
+`check-edit` runs this command for the crate of an edited file. Run it once in a fresh worktree, so that the first hook finds a warm build:
+
+```sh
+scripts/xc clippy --offline --manifest-path Cargo.toml -p <crate> --all-targets --no-deps --message-format=json -- $(cat checks/clippy.args)
+```
+
+`scripts/xc` adds `--locked`, and `.cargo/config.toml` sets `CLIPPY_CONF_DIR` to this folder. `clippy.args` holds:
+
 ```text
 -Dwarnings
 -Dclippy::allow_attributes_without_reason
@@ -65,7 +75,7 @@ An entry is `{ "rule", "file", "blob" }`. It hides that rule in that file while 
 
 ## Known limits
 
-1. The ast-grep rules match names and not types. `info!("{peer:?}")` with a socket address in `peer` is not found. The redacting types of `caligo-wire` and the scrubbing subscriber of `caligo-trace` are the real protection.
+1. The ast-grep rules match names and not types. `info!("{peer:?}")` with a socket address in `peer` is not found. The redacting types of `caligo-wire` and the scrubbing subscriber of `caligo-trace` are the real protection. `constant-time-compare` finds a plain `key`, `*_key` or `tag` only when the other side is no literal, constant or enum variant, and it leaves out `public_key` and `verifying_key`.
 2. Yanked versions and publication dates are as good as the record in `docs/deps.md`. Nothing offline can refresh them, and review is the control for a wrong row.
 3. The inside of compressed files is not scanned.
 4. JavaScript, CSS, HTML and Markdown are not scanned for comments.

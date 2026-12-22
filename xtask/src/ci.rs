@@ -30,20 +30,24 @@ pub fn run(args: &[String]) -> Outcome {
         [flag] if flag == "--merge" => true,
         _ => return Err(Failure::Usage("usage: ci [--merge]".into())),
     };
-    let top = tools::top()?;
+    let steps: Vec<Step> = STEPS
+        .into_iter()
+        .filter(|(name, _)| merge || *name != "miri")
+        .collect();
+    run_all(&tools::top()?, &steps)
+}
+
+fn run_all(top: &Path, steps: &[Step]) -> Outcome {
     let mut table = Vec::new();
     let mut red = Vec::new();
-    for (name, step) in STEPS {
-        if name == "miri" && !merge {
-            continue;
-        }
+    for (name, step) in steps {
         say(&format!("ci: {name}"))?;
-        let result = step(&top);
+        let result = step(top);
         let verdict = if result.is_ok() { "pass" } else { "FAIL" };
         table.push(format!("ci: {verdict} {name}"));
         if let Err(failure) = result {
             print(&failure);
-            red.push(name);
+            red.push(*name);
         }
     }
     say(&table.join("\n"))?;
@@ -64,7 +68,10 @@ fn fmt(top: &Path) -> Outcome {
         let output = tools::run(top, "cargo", &args)?;
         let shown = String::from_utf8_lossy(&output.stdout).into_owned();
         let files: Vec<&str> = shown.lines().filter(|line| !line.is_empty()).collect();
-        if output.code != Some(0) && files.is_empty() {
+        let broken = String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .any(|line| line.starts_with("error"));
+        if output.code != Some(0) && (files.is_empty() || broken) {
             return Err(Failure::Tool(format!(
                 "cargo fmt failed: {}",
                 output.tail()
@@ -106,24 +113,48 @@ fn deny(top: &Path) -> Outcome {
 }
 
 fn ast_grep(top: &Path) -> Outcome {
-    let paths = ["--globs", "!vectors/external/**", "."].map(str::to_owned);
-    judged(top, check_edit::scan_rules(top, &paths)?)
+    let mut files = tools::everything(top)?;
+    files.retain(|file| check_edit::is_source(file) && !file.starts_with("vectors/external/"));
+    if files.is_empty() {
+        return Err(Failure::Tool("there is no source file to scan".into()));
+    }
+    say(&format!("ast-grep: {} files", files.len()))?;
+    judged(top, check_edit::scan_rules(top, &files)?)
 }
 
 fn miri(top: &Path) -> Outcome {
-    tools::stream(
-        top,
-        "cargo",
-        &[
-            tools::NIGHTLY,
-            "miri",
-            "test",
-            "--offline",
-            "--locked",
-            "-p",
-            "caligo-wire",
-            "-p",
-            "caligo-ffi",
-        ],
-    )
+    let test = [tools::NIGHTLY, "miri", "test", "--offline", "--locked"];
+    tools::stream(top, "cargo", &[&test[..], &["-p", "caligo-wire"]].concat())?;
+    let events = ["--", "-Zunstable-options", "--format=json"];
+    let args = [&test[..], &["-p", "caligo-ffi"], &events].concat();
+    let output = tools::run(top, "cargo", &args)?;
+    if output.code != Some(0) {
+        return Err(Failure::Tool(format!(
+            "Miri failed on caligo-ffi:\n{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    unsafe_ledger::compare_run(top, &output.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_red_step_makes_ci_red() {
+        const GREEN: Step = ("green", |_| Ok(()));
+        const RED: Step = ("red", |_| Err(Failure::Tool("planted".into())));
+        let top = Path::new(".");
+        assert!(run_all(top, &[GREEN, GREEN]).is_ok());
+        for steps in [
+            [RED, GREEN, GREEN],
+            [GREEN, RED, GREEN],
+            [GREEN, GREEN, RED],
+        ] {
+            let result = run_all(top, &steps);
+            assert!(matches!(result, Err(Failure::Tool(why)) if why == "ci: red: red"));
+        }
+    }
 }

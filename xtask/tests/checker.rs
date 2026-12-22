@@ -82,6 +82,22 @@ fn stop(fixture: &Fixture) -> Checked<Shown> {
     )
 }
 
+fn planted_rule(fixture: &Fixture, text: &str, found: bool) -> Checked {
+    fixture.write("rule.rs", text)?;
+    let output = fixture
+        .command("ast-grep")
+        .args([
+            "scan",
+            "-c",
+            "checks/sgconfig.yml",
+            "--json=stream",
+            "rule.rs",
+        ])
+        .output()?;
+    assert_eq!(output.stdout.is_empty(), !found, "{text}");
+    fixture.delete("rule.rs")
+}
+
 #[test]
 fn selftest_check_edit_classes() -> Checked {
     let _slot = slot()?;
@@ -116,6 +132,11 @@ fn selftest_check_edit_classes() -> Checked {
             "unsafe-not-in-ledger",
         ),
         (
+            LIB,
+            "pub fn a() { unsafe { b() } }\nunsafe fn b() {}\n".to_owned(),
+            "unsafe-outside-ffi",
+        ),
+        (
             cell,
             format!("{LINT}fn main() {{ size(None); }}\n"),
             "clippy::map_unwrap_or",
@@ -128,6 +149,27 @@ fn selftest_check_edit_classes() -> Checked {
         assert!(result.has(file, rule), "{}", result.stdout);
         fixture.write(file, &before)?;
         fixture.xtask(&["check-edit", file])?.passes();
+    }
+
+    for compare in [
+        "mac[..16] == other[..16]",
+        "key == other",
+        "tag == computed",
+        "mac_key == other",
+        "other != a.tag[1..]",
+    ] {
+        planted_rule(&fixture, &format!("fn a() -> bool {{ {compare} }}\n"), true)?;
+    }
+    for name in ["ChainKey", "SymmetricKey", "MacKey"] {
+        planted_rule(&fixture, &format!("pub struct {name}([u8; 32]);\n"), true)?;
+    }
+    for clean in [
+        "fn a() -> bool { tag == 3 || tag == TLV_END || tag == Tag::Relay || key == \"File\" }\n",
+        "fn a() -> bool { public_key == other || a.verifying_key.as_bytes() == b }\n",
+        "pub struct PublicKey([u8; 32]);\npub struct VerifyingKey([u8; 32]);\n",
+        "pub struct ChainKey(Zeroizing<[u8; 32]>);\n",
+    ] {
+        planted_rule(&fixture, clean, false)?;
     }
 
     let tested = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {\n        \
@@ -501,5 +543,126 @@ fn lint_set_matches_readme() -> Checked {
     for event in ["PostToolUse", "Stop", "SubagentStop"] {
         assert!(hooks.get(event).is_some(), "{event}");
     }
+    Ok(())
+}
+
+#[test]
+fn selftest_ci_ast_grep_reads_ignored_files() -> Checked {
+    let _slot = slot()?;
+    let fixture = checkout("ci-ast-grep")?;
+    let leak = "crates/one/src/leak.rs";
+    fixture.write(leak, &format!("{LOG}{LEAK}"))?;
+    fixture.write("crates/one/.ignore", "src\n")?;
+    let result = fixture.xtask(&["ci"])?;
+    assert!(result.has(leak, "no-address-in-log"), "{}", result.stderr);
+    fixture.write(leak, &format!("{LOG}{SAFE}"))?;
+    let clean = fixture.xtask(&["ci"])?;
+    assert!(
+        clean.stdout.contains("ci: pass ast-grep"),
+        "{}",
+        clean.stderr
+    );
+    assert!(
+        clean.stdout.contains("ast-grep: 5 files"),
+        "{}",
+        clean.stdout
+    );
+    Ok(())
+}
+
+const HIDDEN_FROM_MIRI: &str = r##"
+pub mod pointers;
+#[cfg(test)]
+mod other { #[test] fn covers() {} }
+#[cfg(all(test, not(miri)))]
+mod no_miri { #[test] fn covers() {} }
+#[cfg(windows)]
+#[path = "checks_win.rs"]
+mod on_windows;
+#[cfg(test)]
+#[cfg_attr(debug_assertions, cfg(windows))]
+mod in_module { #[test] fn covers() {} }
+#[cfg(test)]
+mod tests {
+    #[test] fn covers() {}
+    #[test] #[should_panic] fn panics() { assert!(std::env::args().count() == 0); }
+    #[test] #[ignore] fn ignored() {}
+    #[test] #[cfg_attr(debug_assertions, ignore = "slow")] fn slow() {}
+    #[test] #[cfg_attr(debug_assertions, cfg(windows))] fn gone() {}
+    #[test] #[cfg_attr(not(feature = "slow"), ignore)] fn feature() {}
+    #[test] #[cfg_attr(target_os = "linux", ignore)] fn linux() {}
+}
+"##;
+
+#[test]
+fn selftest_ci_merge_needs_each_named_test() -> Checked {
+    let _slot = slot()?;
+    let fixture = checkout("ci-merge")?;
+    let covers = "#[test]\nfn covers() {}\n";
+    fixture.write(
+        "crates/caligo-wire/Cargo.toml",
+        &package("caligo-wire", FREE, ""),
+    )?;
+    fixture.write(
+        "crates/caligo-wire/src/lib.rs",
+        "#[cfg(test)]\nmod wire { #[test] fn covers() {} }\n",
+    )?;
+    fixture.write("crates/caligo-ffi/src/lib.rs", HIDDEN_FROM_MIRI)?;
+    fixture.write(
+        "crates/caligo-ffi/src/pointers.rs",
+        "#[test]\n#[cfg_attr(miri, ignore = \"slow\")]\nfn covers() {}\n",
+    )?;
+    fixture.write("crates/caligo-ffi/src/checks_win.rs", covers)?;
+    fixture.write("crates/caligo-ffi/src/orphan.rs", covers)?;
+    let apart = format!("#![cfg(not(miri))]\n{}", covers.replace("covers", "apart"));
+    fixture.write("crates/caligo-ffi/tests/apart.rs", &apart)?;
+    fixture.lock("Cargo.toml")?;
+    let empty = std::fs::read_to_string(fixture.root.join("docs/unsafe-ledger.md"))?;
+    let ledger = |tests: &[&str]| {
+        let rows: String = tests
+            .iter()
+            .map(|test| format!("| a.rs | read | it holds | {test} |\n"))
+            .collect();
+        let ruler = "|---|---|---|---|\n";
+        fixture.write(
+            "docs/unsafe-ledger.md",
+            &empty.replace(ruler, &format!("{ruler}{rows}")),
+        )
+    };
+    let hidden = [
+        "pointers::covers",
+        "no_miri::covers",
+        "on_windows::covers",
+        "checks_win::covers",
+        "in_module::covers",
+        "tests::ignored",
+        "tests::slow",
+        "tests::gone",
+        "tests::feature",
+        "tests::linux",
+        "orphan::covers",
+        "apart",
+        "wire::covers",
+        "covers",
+        "tests::cover",
+    ];
+    let ran = ["tests::covers", "tests::panics", "other::covers"];
+    ledger(&[&ran[..], &hidden].concat())?;
+    let red = fixture.xtask(&["ci", "--merge"])?;
+    assert!(red.stdout.contains("ci: FAIL miri"), "{}", red.stdout);
+    let named: Vec<String> = red
+        .findings()
+        .iter()
+        .filter(|found| found.get("rule") == Some(&json!("miri-test-not-run")))
+        .filter_map(|found| found.get("why")?.as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(named.len(), hidden.len(), "{named:?}");
+    for test in hidden {
+        let row = format!("the row a.rs read names the test {test}, ");
+        assert!(named.iter().any(|why| why.starts_with(&row)), "{test}");
+    }
+    ledger(&ran)?;
+    let green = fixture.xtask(&["ci", "--merge"])?;
+    assert!(green.stdout.contains("ci: pass miri"), "{}", green.stderr);
     Ok(())
 }

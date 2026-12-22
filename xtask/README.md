@@ -8,13 +8,13 @@ A missing or empty input is a failure everywhere. No command writes a tracked fi
 
 ## ci `[--merge]`
 
-Runs every gate and prints a table: fmt, clippy, nextest, cargo-deny, the ast-grep rules, sdk-audit, unsafe-ledger, comment-scan, deps-check, privacy-scan, the `NOTICE` check and a 60 second fuzz run of two targets. A red step does not stop the others. `--merge` adds Miri on `caligo-wire` and `caligo-ffi`.
+Runs every gate and prints a table: fmt, clippy, nextest, cargo-deny, the ast-grep rules, sdk-audit, unsafe-ledger, comment-scan, deps-check, privacy-scan, the `NOTICE` check and a 60 second fuzz run of two targets. A red step does not stop the others. `--merge` adds Miri on `caligo-wire` and `caligo-ffi`, and compares the tests that Miri reports as ok with `docs/unsafe-ledger.md`: a row whose test is not among them is `miri-test-not-run`.
 
 ## check-edit `[--hook] [--max-rss-gib <n>] [<file>]`
 
 The live checker. With a file it checks that file and prints findings on stdout. With `--hook` it reads a hook payload on stdin: an edit checks the edited file, a stop checks every file that differs from the merge base with `main`. Without either it does what a stop does.
 
-It runs clippy on the crate of the file, the ast-grep rules, cargo-deny and the SDK graph rules for a manifest, and the unsafe ledger for `caligo-ffi`. The rules are in `checks/`. A run stops at the memory limit (6 GiB unless given), after 100 seconds for an edit and after 150 seconds for a stop; both are findings. A stop leaves its findings in `open-findings.json` in the target folder until they are fixed.
+It runs clippy on the crate of the file, the ast-grep rules, cargo-deny and the SDK graph rules for a manifest, and the unsafe ledger for a Rust file or the ledger. The rules are in `checks/`. A run stops at the memory limit (6 GiB unless given), after 100 seconds for an edit and after 150 seconds for a stop; both are findings. A stop leaves its findings in `open-findings.json` in the target folder until they are fixed.
 
 `check-incomplete` means that the build stopped in another file before the edited one was fully checked. `outside-checkout` means that the edited file belongs to another checkout, which this run cannot see.
 
@@ -42,7 +42,11 @@ Changes: renamed two functions
 
 Compares every `unsafe` block of `caligo-ffi` with `docs/unsafe-ledger.md`. A row names the file, the function, the invariant and the Miri test. Tests that Miri skips are in the second table of the ledger. An `unsafe` block in any other crate is a finding.
 
-The named test must be one that Miri runs: not ignored, and under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. A `cfg_attr` that holds `ignore`, `cfg`, `cfg_attr` or `path` counts as a `cfg`, whatever its condition. The only use of `miri` allowed in `caligo-ffi` is exactly `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`.
+**The Miri run decides.** This gate reads source text. It is the fast first check, and it cannot know every reason why a test does not run, such as a file that no `mod` line includes. The Miri step of `ci --merge` compares each row with the tests that Miri reports as ok, and that comparison is the proof that a block has a Miri test.
+
+Both compare full test paths, such as `tests::reads` for `reads` in `mod tests` of `src/lib.rs`, and `reads` for a test at the top of `tests/abi.rs`. If two tests have the same path, both must run.
+
+The named test must not be ignored and must be under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. A `cfg_attr` that holds `ignore`, `cfg` or `cfg_attr` counts as a `cfg`, whatever its condition. The only use of `miri` allowed in `caligo-ffi` is exactly `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`. `#[path]` and `include!` are refused in `caligo-ffi` as `hidden-source`, because the gate finds code by its file name.
 
 ## comment-scan `<path>...`
 
@@ -50,7 +54,7 @@ Finds comments in Rust, C#, C, C++, shell, TOML, YAML, systemd units, Tamarin an
 
 ## deps-check
 
-Compares the manifests of both workspaces with the crate graph in `docs/deps.md`: a direct dependency, normal or development, that is only in one of them is `crate-graph`, and so is every build dependency.
+Compares the manifests of both workspaces with the crate graph in `docs/deps.md`: a direct dependency, normal or development, that is only in one of them is `crate-graph`, and so is every build dependency. The manifests of `caligo-crypto` and `caligo-wire` must deny `indexing_slicing`, `arithmetic_side_effects`, `cast_possible_truncation` and `as_conversions`, and those of `caligo-proto` and `caligo-game` must deny `arithmetic_side_effects`; a missing one is `lint-dropped`.
 
 Compares both lock files with the same page: each locked crate has a row, was at least 7 days old when it was locked, was not yanked and comes from crates.io. A `hazmat` feature needs a row, and each exception in `deny.toml` needs a row with an expiry date that has not passed.
 
@@ -58,7 +62,7 @@ Compares both lock files with the same page: each locked crate has a row, was at
 
 Without a flag it scans the tracked and new files of the checkout for private network addresses, email addresses, home folders in the docs, Unity cloud ids and paths that are not on `checks/publish-allowlist.txt`.
 
-`--outgoing` scans what a push would publish, history included: every file version, path, message and identity that the remote does not have. It also applies the private denylist, `~/.config/caligo/denylist`, one entry per line, and fails without it. A match is reported by its line number in that list and never by its text. Without a commit it reads git's pre-push lines on stdin.
+`--outgoing` scans what a push would publish, history included: every file version, path, message and identity that the remote does not have. A signature in a tag is scanned like the rest of the tag. It also applies the private denylist, `~/.config/caligo/denylist`, one entry per line, and fails without it. A match is reported by its line number in that list and never by its text. Without a commit it reads git's pre-push lines on stdin.
 
 ## publish-docs
 

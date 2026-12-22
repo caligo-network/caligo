@@ -13,6 +13,19 @@ const WORKSPACES: [(&str, &str); 2] = [
     ("fuzz/Cargo.toml", "fuzz/Cargo.lock"),
 ];
 
+const STRICT: [(&str, &[&str]); 4] = [
+    ("caligo-crypto", &PARSER_LINTS),
+    ("caligo-wire", &PARSER_LINTS),
+    ("caligo-proto", &["arithmetic_side_effects"]),
+    ("caligo-game", &["arithmetic_side_effects"]),
+];
+const PARSER_LINTS: [&str; 4] = [
+    "indexing_slicing",
+    "arithmetic_side_effects",
+    "cast_possible_truncation",
+    "as_conversions",
+];
+
 type Rows = Vec<Vec<String>>;
 type Crate = (String, String);
 
@@ -50,6 +63,7 @@ pub fn run(args: &[String]) -> Outcome {
         let metadata = tools::metadata(&top, manifest)?;
         findings.extend(sources(&top, lock, &metadata, &mut crates)?);
         edges.extend(members(&metadata).into_iter().flat_map(declared));
+        findings.extend(dropped_lints(&top, &metadata)?);
         findings.extend(hazmat_features(manifest, lock, &metadata, &hazmat)?);
     }
     findings.extend(compare_graph(&edges, &graph));
@@ -95,6 +109,27 @@ fn declared(package: &Value) -> BTreeSet<String> {
         format!("the {kind} dependency {name} -> {to}")
     });
     edges.chain([format!("the crate {name}")]).collect()
+}
+
+fn dropped_lints(top: &Path, metadata: &Value) -> Result<Vec<Finding>, Failure> {
+    let mut findings = Vec::new();
+    for (name, _) in members(metadata).into_iter().filter_map(pair) {
+        let Some((_, lints)) = STRICT.iter().find(|(strict, _)| *strict == name) else {
+            continue;
+        };
+        let manifest = format!("crates/{name}/Cargo.toml");
+        let table = tools::read_toml(top, &manifest)?;
+        let set = table.get("lints").and_then(|lints| lints.get("clippy"));
+        for lint in *lints {
+            let level = set.and_then(|set| set.get(lint)?.as_str());
+            if !matches!(level, Some("deny" | "forbid")) {
+                let why = format!("{name} does not deny clippy::{lint}");
+                let fix = format!("write {lint} = \"deny\" under [lints.clippy]");
+                findings.push(finding(&manifest, 0, "lint-dropped", why, &fix));
+            }
+        }
+    }
+    Ok(findings)
 }
 
 fn compare_graph(edges: &BTreeSet<String>, rows: &[Vec<String>]) -> Vec<Finding> {

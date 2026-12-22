@@ -1,12 +1,14 @@
 use crate::lexer::{self, Kind, Language, Token};
 use crate::report::{Failure, Finding, Outcome, done, finding, say};
 use crate::{tables, tools};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 const LEDGER: &str = "docs/unsafe-ledger.md";
 const CRATE: &str = "crates/caligo-ffi/";
 const SKIPS_MIRI: [&[u8]; 6] = [b"[", b"cfg_attr", b"(", b"miri", b",", b"ignore"];
-const SWITCHES: [&[u8]; 4] = [b"ignore", b"cfg", b"cfg_attr", b"path"];
+const SWITCHES: [&[u8]; 3] = [b"ignore", b"cfg", b"cfg_attr"];
 const ONLY_TESTS: [&[u8]; 5] = [b"[", b"cfg", b"(", b"test", b")"];
 
 struct Block {
@@ -17,7 +19,7 @@ struct Block {
 
 struct Test {
     file: String,
-    name: String,
+    path: String,
     line: u32,
     without_miri: bool,
     ignored: bool,
@@ -30,11 +32,13 @@ struct Source {
     tests: Vec<Test>,
     conditional_modules: Vec<String>,
     miri: Vec<(String, u32)>,
+    elsewhere: Vec<(String, u32)>,
 }
 
 #[derive(Default)]
 struct Frame {
     function: Option<String>,
+    module: Option<String>,
     conditional: bool,
 }
 
@@ -43,6 +47,8 @@ struct Audit {
     blocks: usize,
     rows: usize,
 }
+
+type Rows = Vec<Vec<String>>;
 
 pub fn run(args: &[String]) -> Outcome {
     if !args.is_empty() {
@@ -102,20 +108,16 @@ fn read_all(top: &Path) -> Result<Audit, Failure> {
     if seen == 0 {
         return Err(Failure::Tool(format!("git lists no Rust file in {CRATE}")));
     }
-    let ledger = tools::read_text(top, LEDGER)?;
-    let read = |heading: &str, columns: &[&str]| {
-        tables::table(&ledger, heading, columns)
-            .map_err(|error| Failure::Tool(format!("{LEDGER}: {error}")))
-    };
-    let rows = read(
-        "## Unsafe blocks",
-        &["File", "Function", "Invariant", "Miri test"],
-    )?;
-    let excluded = read("## Tests Miri does not run", &["File", "Test", "Reason"])?;
+    let (rows, excluded) = ledger(top)?;
     findings.extend(ours.miri.iter().map(|(file, line)| {
         let why = "code that depends on miri, so Miri does not run what the tests run";
         let fix = "put #[cfg_attr(miri, ignore)] on the test and list it in the ledger";
         finding(file, *line, "miri-cfg", why, fix)
+    }));
+    findings.extend(ours.elsewhere.iter().map(|(file, line)| {
+        let why = "#[path] and include! bring in code that this gate cannot place";
+        let fix = "put the module in the file that its name stands for";
+        finding(file, *line, "hidden-source", why, fix)
     }));
     findings.extend(compare_blocks(&ours, &rows));
     findings.extend(compare_tests(&ours, &excluded));
@@ -124,6 +126,64 @@ fn read_all(top: &Path) -> Result<Audit, Failure> {
         blocks: ours.blocks.len(),
         rows: rows.len(),
     })
+}
+
+fn ledger(top: &Path) -> Result<(Rows, Rows), Failure> {
+    let ledger = tools::read_text(top, LEDGER)?;
+    let read = |heading: &str, columns: &[&str]| {
+        tables::table(&ledger, heading, columns)
+            .map_err(|error| Failure::Tool(format!("{LEDGER}: {error}")))
+    };
+    Ok((
+        read(
+            "## Unsafe blocks",
+            &["File", "Function", "Invariant", "Miri test"],
+        )?,
+        read("## Tests Miri does not run", &["File", "Test", "Reason"])?,
+    ))
+}
+
+pub fn compare_run(top: &Path, events: &[u8]) -> Outcome {
+    let (rows, _) = ledger(top)?;
+    let ran = results(events);
+    say(&format!(
+        "miri: {} tests of caligo-ffi ok, {} ledger rows",
+        ran.values().filter(|ok| **ok).count(),
+        rows.len()
+    ))?;
+    done(not_run(&rows, &ran))
+}
+
+fn results(events: &[u8]) -> BTreeMap<String, bool> {
+    let mut ran = BTreeMap::new();
+    for line in events.split(|byte| *byte == b'\n') {
+        let Ok(event) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        let field = |key: &str| event.get(key).and_then(Value::as_str);
+        if let (Some("test"), Some(name), Some(result @ ("ok" | "failed" | "ignored"))) =
+            (field("type"), field("name"), field("event"))
+        {
+            *ran.entry(name.to_owned()).or_insert(true) &= result == "ok";
+        }
+    }
+    ran
+}
+
+fn not_run(rows: &[Vec<String>], ran: &BTreeMap<String, bool>) -> Vec<Finding> {
+    rows.iter()
+        .filter(|row| ran.get(cell(row, 3)) != Some(&true))
+        .map(|row| {
+            let why = format!(
+                "the row {} {} names the test {}, which Miri did not report as ok",
+                cell(row, 0),
+                cell(row, 1),
+                cell(row, 3)
+            );
+            let fix = "name a test that Miri runs, by the full path that Miri prints";
+            finding(LEDGER, 0, "miri-test-not-run", why, fix)
+        })
+        .collect()
 }
 
 fn cell(row: &[String], column: usize) -> &str {
@@ -160,14 +220,19 @@ fn compare_blocks(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
             let why = format!("the row {place} states no invariant");
             findings.push(finding(LEDGER, 0, "ledger-row-empty", why, "state it"));
         }
-        let wanted = cell(row, 3).rsplit("::").next().unwrap_or_default();
-        let runs = ours.tests.iter().any(|test| {
-            let skipped = test.without_miri || test.ignored || test.conditional;
-            test.name == wanted && !skipped && !ours.in_conditional_module(&test.file)
-        });
+        let mut named = ours
+            .tests
+            .iter()
+            .filter(|test| test.path == cell(row, 3))
+            .peekable();
+        let runs = named.peek().is_some()
+            && named.all(|test| {
+                let skipped = test.without_miri || test.ignored || test.conditional;
+                !skipped && !ours.in_conditional_module(&test.path)
+            });
         if !runs {
             let why = format!("the row {place} names no test that Miri runs");
-            let fix = "name a #[test] function of caligo-ffi that is not ignored and is under no cfg but cfg(test), also not through cfg_attr";
+            let fix = "give the full path, such as tests::reads, of a #[test] function of caligo-ffi that is not ignored and is under no cfg but cfg(test), also not through cfg_attr";
             findings.push(finding(LEDGER, 0, "miri-test-missing", why, fix));
         }
     }
@@ -180,9 +245,9 @@ fn compare_tests(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
     for test in &skipped {
         let listed = rows
             .iter()
-            .any(|row| cell(row, 0) == test.file && cell(row, 1) == test.name);
+            .any(|row| cell(row, 0) == test.file && cell(row, 1) == test.path);
         if !listed {
-            let why = format!("Miri skips {} and the ledger does not say so", test.name);
+            let why = format!("Miri skips {} and the ledger does not say so", test.path);
             let fix = "add the test and its reason to the second table of docs/unsafe-ledger.md";
             findings.push(finding(
                 &test.file,
@@ -196,7 +261,7 @@ fn compare_tests(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
     for row in rows {
         let known = skipped
             .iter()
-            .any(|test| cell(row, 0) == test.file && cell(row, 1) == test.name);
+            .any(|test| cell(row, 0) == test.file && cell(row, 1) == test.path);
         if !known || cell(row, 2).is_empty() {
             let why = format!("the row {} {} is wrong", cell(row, 0), cell(row, 1));
             let fix = "list only tests that Miri skips, each with a reason";
@@ -207,10 +272,44 @@ fn compare_tests(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
 }
 
 impl Source {
-    fn in_conditional_module(&self, file: &str) -> bool {
-        file.split(['/', '.'])
-            .any(|part| self.conditional_modules.iter().any(|name| name == part))
+    fn in_conditional_module(&self, path: &str) -> bool {
+        self.conditional_modules.iter().any(|module| {
+            path.strip_prefix(module.as_str())
+                .is_some_and(|rest| rest.starts_with("::"))
+        })
     }
+
+    fn note(&mut self, file: &str, line: u32, attribute: &[&[u8]], may_skip: bool) {
+        if attribute.contains(&&b"miri"[..]) && !(may_skip && skips_miri(attribute)) {
+            self.miri.push((file.to_owned(), line));
+        }
+        if matches!(attribute, [_, name, ..] if [&b"path"[..], b"cfg_attr"].contains(name))
+            && attribute.contains(&&b"path"[..])
+        {
+            self.elsewhere.push((file.to_owned(), line));
+        }
+    }
+}
+
+fn module_of(file: &str) -> Vec<&str> {
+    let inside = file.strip_prefix(CRATE).unwrap_or(file);
+    let mut parts: Vec<&str> = inside.trim_end_matches(".rs").split('/').skip(1).collect();
+    let is_root = match parts.as_slice() {
+        [name] => inside.starts_with("tests/") || matches!(*name, "lib" | "main"),
+        _ => false,
+    };
+    if is_root || parts.last() == Some(&"mod") {
+        parts.pop();
+    }
+    parts
+}
+
+fn path_of(file: &str, frames: &[Frame], name: &[u8]) -> String {
+    let name = String::from_utf8_lossy(name);
+    let mut parts = module_of(file);
+    parts.extend(frames.iter().filter_map(|frame| frame.module.as_deref()));
+    parts.push(&name);
+    parts.join("::")
 }
 
 fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
@@ -230,26 +329,23 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
             b"#" if word(place + 1) == b"[" => {
                 let attribute = attribute(&code, place + 1);
                 place += attribute.len() + 1;
-                if attribute.contains(&&b"miri"[..]) && !skips_miri(&attribute) {
-                    found.miri.push((file.to_owned(), token.line));
-                }
+                found.note(file, token.line, &attribute, true);
                 attributes.push(attribute);
             }
             b"#" if word(place + 1) == b"!" && word(place + 2) == b"[" => {
                 let attribute = attribute(&code, place + 2);
                 place += attribute.len() + 2;
-                if attribute.contains(&&b"miri"[..]) {
-                    found.miri.push((file.to_owned(), token.line));
-                }
+                found.note(file, token.line, &attribute, false);
                 if let Some(frame) = frames.last_mut() {
                     frame.conditional |= is_condition(&attribute);
                 }
             }
             b"miri" => found.miri.push((file.to_owned(), token.line)),
+            b"include" => found.elsewhere.push((file.to_owned(), token.line)),
             b"mod" if word(place + 2) == b";" => {
                 if conditional(&frames, &attributes) {
-                    let name = String::from_utf8_lossy(word(place + 1)).into_owned();
-                    found.conditional_modules.push(name);
+                    let path = path_of(file, &frames, word(place + 1));
+                    found.conditional_modules.push(path);
                 }
             }
             b"fn"
@@ -264,7 +360,7 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
                 {
                     found.tests.push(Test {
                         file: file.to_owned(),
-                        name: name.clone(),
+                        path: path_of(file, &frames, word(place + 1)),
                         line: token.line,
                         without_miri: attributes.iter().any(|attribute| skips_miri(attribute)),
                         ignored: attributes
@@ -294,6 +390,8 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
                 }
                 frames.push(Frame {
                     function: if brackets == 0 { waiting.take() } else { None },
+                    module: (place > 1 && word(place - 2) == b"mod")
+                        .then(|| String::from_utf8_lossy(word(place - 1)).into_owned()),
                     conditional: attributes.iter().any(|attribute| is_condition(attribute)),
                 });
                 attributes.clear();
@@ -392,15 +490,14 @@ mod tests {
              #[test] #[cfg_attr(unix, allow(dead_code), cfg(windows))] fn p() {}
              #[cfg_attr(unix, cfg_attr(unix, cfg(windows)))] mod q { #[test] fn r() {} }
              mod s { #![cfg_attr(unix, cfg(windows))] #[test] fn t() {} }
-             #[cfg_attr(unix, path = \"v.rs\")] mod u;
              #[test] #[cfg_attr(unix, allow(dead_code))] fn w() {}",
         );
         let shown: Vec<(&str, bool, bool, bool)> = found
             .tests
             .iter()
             .map(|test| {
-                let name = test.name.as_str();
-                (name, test.without_miri, test.ignored, test.conditional)
+                let path = test.path.as_str();
+                (path, test.without_miri, test.ignored, test.conditional)
             })
             .collect();
         assert_eq!(
@@ -409,22 +506,83 @@ mod tests {
                 ("a", false, false, false),
                 ("b", true, false, false),
                 ("c", false, true, false),
-                ("g", false, false, false),
-                ("j", false, false, true),
-                ("m", false, false, true),
+                ("f::g", false, false, false),
+                ("h::i::j", false, false, true),
+                ("l::m", false, false, true),
                 ("n", false, false, true),
                 ("o", false, false, true),
                 ("p", false, false, true),
-                ("r", false, false, true),
-                ("t", false, false, true),
+                ("q::r", false, false, true),
+                ("s::t", false, false, true),
                 ("w", false, false, false),
             ]
         );
         assert!(found.miri.is_empty());
-        assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k.rs"));
-        assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k/mod.rs"));
-        assert!(found.in_conditional_module("crates/caligo-ffi/src/u.rs"));
-        assert!(!found.in_conditional_module("crates/caligo-ffi/src/f.rs"));
+        assert!(found.elsewhere.is_empty());
+        assert!(found.in_conditional_module("h::k::a"));
+        assert!(found.in_conditional_module("h::k::b::a"));
+        assert!(!found.in_conditional_module("k::a"));
+        assert!(!found.in_conditional_module("h::kept::a"));
+    }
+
+    #[test]
+    fn a_file_gives_its_module_path() {
+        for (file, path) in [
+            ("src/lib.rs", "a"),
+            ("src/b.rs", "b::a"),
+            ("src/b/mod.rs", "b::a"),
+            ("src/b/lib.rs", "b::lib::a"),
+            ("tests/b.rs", "a"),
+            ("tests/b/mod.rs", "b::a"),
+        ] {
+            assert_eq!(path_of(&format!("{CRATE}{file}"), &[], b"a"), path);
+        }
+    }
+
+    #[test]
+    fn code_from_elsewhere_is_seen() {
+        for source in [
+            "#[path = \"b.rs\"] mod a;",
+            "#[cfg_attr(unix, path = \"b.rs\")] mod a;",
+            "mod a { #![path = \"b\"] mod c; }",
+            "include!(\"b.inc\");",
+        ] {
+            assert_eq!(read(source).elsewhere.len(), 1, "{source}");
+        }
+        assert!(
+            read("fn path() { include_str!(\"path\"); }")
+                .elsewhere
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_row_needs_a_test_that_the_run_reports_as_ok() {
+        let events = br#"{ "type": "suite", "event": "started", "test_count": 5 }
+{ "type": "test", "event": "started", "name": "a::ran" }
+{ "type": "test", "name": "a::ran", "event": "ok" }
+{ "type": "test", "name": "a::skipped", "event": "ignored" }
+{ "type": "test", "name": "a::broken", "event": "failed" }
+{ "type": "test", "event": "started", "name": "a::hung" }
+{ "type": "test", "name": "twice", "event": "ok" }
+{ "type": "test", "name": "twice", "event": "ignored" }
+test a::printed ... ok
+"#;
+        let row = |test: &str| ["f.rs", "f", "i", test].map(str::to_owned).to_vec();
+        assert!(not_run(&[row("a::ran")], &results(events)).is_empty());
+        for test in [
+            "ran",
+            "b::ran",
+            "a::skipped",
+            "a::broken",
+            "a::hung",
+            "a::printed",
+            "twice",
+            "",
+        ] {
+            let found = not_run(&[row("a::ran"), row(test)], &results(events));
+            assert_eq!(found.len(), 1, "{test}");
+        }
     }
 
     #[test]

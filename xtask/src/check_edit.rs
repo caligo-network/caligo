@@ -256,7 +256,7 @@ fn is_manifest(file: &str) -> bool {
     MANIFESTS.contains(&file.rsplit('/').next().unwrap_or_default())
 }
 
-fn is_source(file: &str) -> bool {
+pub fn is_source(file: &str) -> bool {
     Path::new(file)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -337,9 +337,13 @@ fn inspect(top: &Path, scope: &Scope) -> Vec<Finding> {
     }
     add(ast_grep(top, files));
     add(manifests(top, files));
-    let touches_ffi =
-        |file: &String| file.starts_with("crates/caligo-ffi/") || file == "docs/unsafe-ledger.md";
-    if files.iter().any(touches_ffi) {
+    let touches_unsafe = |file: &String| {
+        file == "docs/unsafe-ledger.md"
+            || Path::new(file)
+                .extension()
+                .is_some_and(|extension| extension == "rs")
+    };
+    if files.iter().any(touches_unsafe) {
         add(unsafe_ledger::audit(top));
     }
     findings.sort();
@@ -476,18 +480,23 @@ pub fn lint(top: &Path, unit: &Unit) -> Result<Vec<Finding>, Failure> {
     Ok(all_findings(diagnoses, trouble))
 }
 
+fn clippy_args<'a>(manifest: &'a str, selection: &'a [String]) -> Vec<&'a str> {
+    let mut args = vec![
+        "clippy",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        manifest,
+    ];
+    args.extend(selection.iter().map(String::as_str));
+    args.extend(["--no-deps", "--message-format=json", "--"]);
+    args
+}
+
 fn clippy(top: &Path, unit: &Unit) -> Result<(Vec<Diagnosis>, Option<Finding>), Failure> {
     let manifest = unit.manifest();
     let lints = tools::lines(top, "checks/clippy.args")?;
-    let mut args = vec![
-        "clippy",
-        "--offline",
-        "--locked",
-        "--manifest-path",
-        &manifest,
-    ];
-    args.extend(unit.selection.iter().map(String::as_str));
-    args.extend(["--no-deps", "--message-format=json", "--"]);
+    let mut args = clippy_args(&manifest, &unit.selection);
     args.extend(lints.iter().map(String::as_str));
     let mut command = tools::command(top, "cargo", &args);
     command.env("CLIPPY_CONF_DIR", top.join("checks"));
@@ -610,7 +619,7 @@ fn ast_grep(top: &Path, files: &[String]) -> Result<Vec<Finding>, Failure> {
     let present: Vec<String> = files
         .iter()
         .filter(|file| is_source(file) && top.join(file).is_file())
-        .map(|file| format!("./{file}"))
+        .cloned()
         .collect();
     if present.is_empty() {
         return Ok(Vec::new());
@@ -620,6 +629,7 @@ fn ast_grep(top: &Path, files: &[String]) -> Result<Vec<Finding>, Failure> {
 
 pub fn scan_rules(top: &Path, paths: &[String]) -> Result<Vec<Finding>, Failure> {
     let mut args = vec!["scan", "-c", "checks/sgconfig.yml", "--json=stream"];
+    let paths: Vec<String> = paths.iter().map(|path| format!("./{path}")).collect();
     args.extend(paths.iter().map(String::as_str));
     let output = tools::run(top, "ast-grep", &args)?;
     if !matches!(output.code, Some(0 | 1)) {
@@ -769,5 +779,22 @@ impl Baseline {
             }
         }
         Ok(kept)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_readme_gives_the_clippy_command() {
+        let selection = ["-p", "<crate>", "--all-targets"].map(str::to_owned);
+        let args = clippy_args("Cargo.toml", &selection).join(" ");
+        let shown = args.replacen(" --locked", "", 1);
+        let line = format!("\nscripts/xc {shown} $(cat checks/clippy.args)\n");
+        assert!(
+            include_str!("../../checks/README.md").contains(&line),
+            "{line}"
+        );
     }
 }

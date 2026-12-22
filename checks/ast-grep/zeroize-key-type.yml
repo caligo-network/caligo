@@ -6,7 +6,8 @@ note: wrap the field in zeroize::Zeroizing, or implement ZeroizeOnDrop for the t
 rule:
   kind: struct_item
   all:
-    - has: { field: name, pattern: $NAME, regex: '(Secret|Secrets|SecretKey|PrivateKey|SigningKey|SessionKey|SharedKey|SharedSecret|KeyMaterial|Psk|Seed)$' }
+    - has: { field: name, pattern: $NAME, regex: '(Secret|Secrets|Key|KeyMaterial|Psk|Seed)$' }
+    - not: { has: { field: name, regex: '(Public|Verifying)Key$' } }
     - has: { field: body, any: [ { kind: ordered_field_declaration_list }, { kind: field_declaration_list } ] }
     - not: { has: { stopBy: end, kind: type_identifier, regex: '^(Zeroizing|PhantomData)$' } }
     - not: { inside: { stopBy: end, has: { kind: impl_item, all: [ { has: { field: trait, regex: 'ZeroizeOnDrop$' } }, { has: { field: type, pattern: $NAME } } ] } } }

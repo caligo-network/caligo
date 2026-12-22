@@ -607,7 +607,11 @@ fn scan_message(
     kind: &str,
     body: &[u8],
 ) -> Vec<Finding> {
-    let shown = without_signature(body, kind == "tag");
+    let shown = if kind == "commit" {
+        without_signature(body)
+    } else {
+        body.to_vec()
+    };
     let label = format!("{kind} {id}");
     let mut findings = denylist.findings(&label, &shown);
     let split = shown.windows(2).position(|pair| pair == b"\n\n");
@@ -642,30 +646,16 @@ fn scan_message(
     findings
 }
 
-fn without_signature(body: &[u8], tag: bool) -> Vec<u8> {
+fn without_signature(commit: &[u8]) -> Vec<u8> {
     let mut kept = Vec::new();
     let mut in_header = true;
     let mut in_signature = false;
-    let mut in_armour = false;
-    for line in body.split_inclusive(|byte| *byte == b'\n') {
-        if in_header && line == b"\n" {
-            in_header = false;
-            in_signature = false;
-        }
-        if in_header {
-            let continues = line.starts_with(b" ");
-            in_signature = line.starts_with(b"gpgsig") || (in_signature && continues);
-        } else if tag
-            && line.starts_with(b"-----BEGIN ")
-            && line.trim_ascii_end().ends_with(b"SIGNATURE-----")
-        {
-            in_armour = true;
-        }
-        if !in_signature && !in_armour {
+    for line in commit.split_inclusive(|byte| *byte == b'\n') {
+        in_header &= line != b"\n";
+        let continues = in_signature && line.starts_with(b" ");
+        in_signature = in_header && (line.starts_with(b"gpgsig") || continues);
+        if !in_signature {
             kept.extend_from_slice(line);
-        }
-        if line.starts_with(b"-----END ") {
-            in_armour = false;
         }
     }
     kept

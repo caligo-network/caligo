@@ -232,18 +232,20 @@ fn selftest_comment_scan() -> Checked {
     Ok(())
 }
 
+fn ledger(blocks: &str, tests: &str) -> String {
+    format!(
+        "## Unsafe blocks\n\n| File | Function | Invariant | Miri test |\n|---|---|---|---|\n{blocks}\n\
+         ## Tests Miri does not run\n\n| File | Test | Reason |\n|---|---|---|\n{tests}\n"
+    )
+}
+
 #[test]
 fn selftest_unsafe_ledger() -> Checked {
     let fixture = Fixture::new("unsafe-ledger")?;
     let source = "pub fn read() { unsafe { b() } }\n#[test]\nfn reads() {}\n";
     let file = "crates/caligo-ffi/src/lib.rs";
-    let ledger = |blocks: &str, tests: &str| {
-        format!(
-            "## Unsafe blocks\n\n| File | Function | Invariant | Miri test |\n|---|---|---|---|\n{blocks}\n\
-             ## Tests Miri does not run\n\n| File | Test | Reason |\n|---|---|---|\n{tests}\n"
-        )
-    };
     let row = format!("| {file} | read | b has no contract | reads |\n");
+    let in_module = row.replace("| reads |", "| tests::reads |");
     fixture.write(file, source)?;
     fixture.write("docs/unsafe-ledger.md", &ledger(&row, ""))?;
     fixture.xtask(&["unsafe-ledger"])?.passes();
@@ -272,7 +274,7 @@ fn selftest_unsafe_ledger() -> Checked {
         .xtask(&["unsafe-ledger"])?
         .fails_with(&["miri-test-missing"]);
 
-    fixture.write("docs/unsafe-ledger.md", &ledger(&row, ""))?;
+    fixture.write("docs/unsafe-ledger.md", &ledger(&in_module, ""))?;
     let inside = "pub fn read() { unsafe { b() } }\n#[cfg(CONDITION)]\nmod tests {\n    \
                   #[test]\n    fn reads() { super::read(); }\n}\n";
     fixture.write(file, &inside.replace("CONDITION", "test"))?;
@@ -289,9 +291,10 @@ fn selftest_unsafe_ledger() -> Checked {
         "cfg_attr(debug_assertions, cfg(windows))",
         "cfg_attr(not(feature = \"slow\"), ignore)",
     ] {
-        let on_test = source.replace("#[test]", &format!("#[test]\n#[{switch}]"));
+        let clean = inside.replace("CONDITION", "test");
+        let on_test = clean.replace("#[test]", &format!("#[test]\n#[{switch}]"));
         let on_module = inside.replace("cfg(CONDITION)", switch);
-        let on_file = format!("#![{switch}]\n{source}");
+        let on_file = format!("#![{switch}]\n{clean}");
         for planted in [on_test, on_module, on_file] {
             fixture.write(file, &planted)?;
             fixture
@@ -300,6 +303,7 @@ fn selftest_unsafe_ledger() -> Checked {
         }
     }
     fixture.write(file, "pub fn read() { unsafe { b() } }\n")?;
+    fixture.write("docs/unsafe-ledger.md", &ledger(&row, ""))?;
     let apart = "crates/caligo-ffi/tests/reads.rs";
     fixture.write(apart, "#![cfg(not(miri))]\n#[test]\nfn reads() {}\n")?;
     fixture.xtask(&["unsafe-ledger"])?.fails_with(&hidden);
@@ -310,6 +314,57 @@ fn selftest_unsafe_ledger() -> Checked {
     fixture
         .xtask(&["unsafe-ledger"])?
         .fails_with(&["unsafe-outside-ffi"]);
+    Ok(())
+}
+
+#[test]
+fn selftest_unsafe_ledger_full_paths() -> Checked {
+    let fixture = Fixture::new("unsafe-ledger-paths")?;
+    let file = "crates/caligo-ffi/src/lib.rs";
+    let in_module = format!("| {file} | read | b has no contract | tests::reads |\n");
+    let missing: &[&str] = &["miri-test-missing"];
+    let with_path: &[&str] = &["hidden-source", "miri-test-missing"];
+    let block = "pub fn read() { unsafe { b() } }\n";
+    let other = "mod other { #[test] fn reads() {} }\n";
+    let skipped = "mod tests { #[test] #[cfg_attr(miri, ignore = \"slow\")] fn reads() {} }\n";
+    for (line, reason, rules) in [
+        (
+            "#[cfg(windows)]\n#[path = \"checks_win.rs\"]\nmod tests;\n",
+            "",
+            with_path,
+        ),
+        (
+            skipped,
+            "| crates/caligo-ffi/src/lib.rs | tests::reads | slow |\n",
+            missing,
+        ),
+        ("", "", missing),
+    ] {
+        fixture.write(file, &format!("{block}{other}{line}"))?;
+        fixture.write(
+            "crates/caligo-ffi/src/checks_win.rs",
+            "#[test]\nfn reads() {}\n",
+        )?;
+        fixture.write("docs/unsafe-ledger.md", &ledger(&in_module, reason))?;
+        fixture.xtask(&["unsafe-ledger"])?.fails_with(rules);
+    }
+    fixture.delete("crates/caligo-ffi/src/checks_win.rs")?;
+    let source = format!("{block}mod tests {{ #[test] fn reads() {{}} }}\n");
+    fixture.write("docs/unsafe-ledger.md", &ledger(&in_module, ""))?;
+    fixture.write(
+        file,
+        &format!("{source}#[path = \"raw.inc\"]\npub mod raw;\n"),
+    )?;
+    fixture
+        .xtask(&["unsafe-ledger"])?
+        .fails_with(&["hidden-source"]);
+    fixture.write(file, &format!("{source}include!(\"raw.inc\");\n"))?;
+    fixture
+        .xtask(&["unsafe-ledger"])?
+        .fails_with(&["hidden-source"]);
+
+    fixture.write(file, &source)?;
+    fixture.xtask(&["unsafe-ledger"])?.passes();
     Ok(())
 }
 
@@ -384,6 +439,80 @@ fn selftest_deps_check() -> Checked {
     replace(&fixture, "Cargo.toml", "path = \"odd\"", asks)?;
     fixture.lock("Cargo.toml")?;
     check(&with_edge, "hazmat")
+}
+
+#[test]
+fn selftest_deps_check_lints() -> Checked {
+    let _slot = slot()?;
+    let fixture = Fixture::new("deps-check-lints")?;
+    let names = [
+        "caligo-crypto",
+        "caligo-wire",
+        "caligo-proto",
+        "caligo-game",
+    ];
+    let four = "indexing_slicing = \"deny\"\narithmetic_side_effects = \"deny\"\n\
+                cast_possible_truncation = \"deny\"\nas_conversions = \"deny\"\n";
+    let manifest = |name: &str, lints: &str| {
+        let table = format!("[lints.clippy]\nunwrap_used = \"deny\"\n{lints}");
+        fixture.write(
+            &format!("crates/{name}/Cargo.toml"),
+            &package(name, FREE, &table),
+        )
+    };
+    let workspace = "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n";
+    fixture.write("Cargo.toml", workspace)?;
+    for name in names {
+        manifest(name, four)?;
+        fixture.write(&format!("crates/{name}/src/lib.rs"), "")?;
+    }
+    fixture.write("fuzz/Cargo.toml", &package("b", FREE, "[workspace]\n"))?;
+    fixture.write("fuzz/src/lib.rs", "")?;
+    fixture.lock("Cargo.toml")?;
+    fixture.lock("fuzz/Cargo.toml")?;
+    fixture.write("deny.toml", "")?;
+    let rows: String = names
+        .iter()
+        .map(|name| format!("| {name} | none | none |\n"))
+        .collect();
+    let page = dependencies("", "").replace("| a | subtle | none |\n", &rows);
+    fixture.write("docs/deps.md", &page)?;
+    fixture.xtask(&["deps-check"])?.passes();
+    let sum = "arithmetic_side_effects = \"deny\"\n";
+    for name in ["caligo-proto", "caligo-game"] {
+        manifest(name, sum)?;
+    }
+    fixture.xtask(&["deps-check"])?.passes();
+
+    for name in names {
+        let file = format!("crates/{name}/Cargo.toml");
+        let whole = std::fs::read_to_string(fixture.root.join(&file))?;
+        for planted in [
+            package(name, FREE, ""),
+            whole.replace(sum, ""),
+            whole.replace(sum, "arithmetic_side_effects = \"allow\"\n"),
+        ] {
+            fixture.write(&file, &planted)?;
+            let result = fixture.xtask(&["deps-check"])?;
+            result.fails_with(&["lint-dropped"]);
+            assert!(result.has(&file, "lint-dropped"));
+        }
+        fixture.write(&file, &whole)?;
+    }
+    for lint in [
+        "indexing_slicing",
+        "cast_possible_truncation",
+        "as_conversions",
+    ] {
+        manifest(
+            "caligo-wire",
+            &four.replace(&format!("{lint} = \"deny\"\n"), ""),
+        )?;
+        let result = fixture.xtask(&["deps-check"])?;
+        result.fails_with(&["lint-dropped"]);
+        result.says(&format!("caligo-wire does not deny clippy::{lint}"));
+    }
+    Ok(())
 }
 
 #[test]
@@ -549,6 +678,30 @@ fn selftest_privacy_scan_denylist() -> Checked {
     let tag = outgoing(&fixture, "v1")?;
     tag.fails_with(&["denylist"]);
     quiet(&tag);
+
+    let armour = "-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n";
+    fixture.git(&["tag", "-a", "v2", "-m", &format!("Two\n\n{armour}")])?;
+    outgoing(&fixture, "v2")?.passes();
+    let address = private_address();
+    for (name, message) in [
+        (
+            "v3",
+            format!("x\n-----BEGIN A SIGNATURE-----\nFor Hidden Name {address}\n"),
+        ),
+        ("v4", format!("x\n{armour}For Hidden Name {address}\n")),
+        (
+            "v5",
+            format!(
+                "x\n{}",
+                armour.replace("U1", &format!("For Hidden Name {address}\n"))
+            ),
+        ),
+    ] {
+        fixture.git(&["tag", "-a", name, "-m", &message])?;
+        let after = outgoing(&fixture, name)?;
+        after.fails_with(&["denylist", "private-address"]);
+        quiet(&after);
+    }
     Ok(())
 }
 
@@ -757,6 +910,28 @@ fn selftest_ci() -> Checked {
     assert!(result.stdout.contains("ci: FAIL fmt"));
     assert!(result.stdout.contains("ci: pass comment-scan"));
     assert!(!result.stdout.contains("miri"));
+
+    fixture.write("src/main.rs", "#[cfg(any())]\nmod x;\nfn main() {}\n")?;
+    fixture.write("src/x.rs", "fn (\n")?;
+    let blob = fixture.git(&["hash-object", "src/lib.rs"])?;
+    let entry =
+        format!("[{{ \"rule\": \"fmt\", \"file\": \"src/lib.rs\", \"blob\": \"{blob}\" }}]\n");
+    fixture.write("checks/baseline.json", &entry)?;
+    let unparsed = fixture.xtask(&["ci"])?;
+    assert!(
+        unparsed.stdout.contains("ci: FAIL fmt"),
+        "{}",
+        unparsed.stdout
+    );
+    unparsed.says("cargo fmt failed");
+    fixture.write("src/x.rs", "fn b() {}\n")?;
+    fixture.write("fuzz/src/lib.rs", "fn c() {}\n")?;
+    let accepted = fixture.xtask(&["ci"])?;
+    assert!(
+        accepted.stdout.contains("ci: pass fmt"),
+        "{}",
+        accepted.stderr
+    );
     Ok(())
 }
 

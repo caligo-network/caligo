@@ -192,16 +192,16 @@ pub fn check_notice(top: &Path) -> Result<(usize, Vec<Finding>), Failure> {
                 add(format!("{key} is empty"), "fill it in");
             }
         }
-        for key in KEYS {
-            let count = fields.iter().filter(|(name, _)| name == key).count();
+        for wanted in KEYS {
+            let count = fields.iter().filter(|(name, _)| name == wanted).count();
             if count != 1 {
-                add(format!("{key} appears {count} times"), "give it once");
+                add(format!("{wanted} appears {count} times"), "give it once");
             }
         }
-        let value = |key: &str| {
+        let value = |wanted: &str| {
             fields
                 .iter()
-                .find(|(name, _)| name == key)
+                .find(|(name, _)| name == wanted)
                 .map_or("", |(_, value)| value.as_str())
         };
         let file = value("File");
