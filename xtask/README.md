@@ -42,13 +42,17 @@ Changes: renamed two functions
 
 Compares every `unsafe` block of `caligo-ffi` with `docs/unsafe-ledger.md`. A row names the file, the function, the invariant and the Miri test. Tests that Miri skips are in the second table of the ledger. An `unsafe` block in any other crate is a finding.
 
+The named test must be one that Miri runs: not ignored, and under no `cfg` but `cfg(test)`, neither on the test nor on its modules or file. The only use of `miri` allowed in `caligo-ffi` is `#[cfg_attr(miri, ignore)]`, with or without a reason; any other, `cfg!(miri)` included, is `miri-cfg`.
+
 ## comment-scan `<path>...`
 
 Finds comments in Rust, C#, C, C++, shell, TOML, YAML, systemd units, Tamarin and ProVerif files. It lexes them, so a comment sign in a string is not a finding. A licence header is allowed at the top of a file that `NOTICE` lists. `vectors/external/` is not ours and is skipped.
 
 ## deps-check
 
-Compares both lock files with `docs/deps.md`: each locked crate has a row, was at least 7 days old when it was locked, was not yanked and comes from crates.io. A `hazmat` feature needs a row, and each exception in `deny.toml` needs a row with an expiry date that has not passed.
+Compares the manifests of both workspaces with the crate graph in `docs/deps.md`: a direct dependency, normal or development, that is only in one of them is `crate-graph`, and so is every build dependency.
+
+Compares both lock files with the same page: each locked crate has a row, was at least 7 days old when it was locked, was not yanked and comes from crates.io. A `hazmat` feature needs a row, and each exception in `deny.toml` needs a row with an expiry date that has not passed.
 
 ## privacy-scan `[--outgoing [<commit or tag>]]`
 

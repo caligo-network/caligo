@@ -89,6 +89,8 @@ fn selftest_check_edit_classes() -> Checked {
     fixture.xtask(&["check-edit", LIB])?.passes();
     let ffi = "crates/caligo-ffi/src/lib.rs";
     let cell = "fuzz/fuzz_targets/cell.rs";
+    let unwrap = "pub fn first(a: &[u8]) -> u8 { *a.first().unwrap() }\n";
+    let complex = "pub fn on(a: bool) -> bool { a == true }\n";
     let compare = "pub fn same(mac: u8, other: u8) -> bool { mac == other }\n";
     let secret = "pub fn told(link_secret: u8) { info!(\"{}\", link_secret); }\n";
     for (file, text, rule) in [
@@ -98,6 +100,8 @@ fn selftest_check_edit_classes() -> Checked {
             "compile-error",
         ),
         (LIB, LINT.to_owned(), "clippy::map_unwrap_or"),
+        (LIB, unwrap.to_owned(), "clippy::unwrap_used"),
+        (LIB, complex.to_owned(), "clippy::bool_comparison"),
         (LIB, format!("{LOG}{LEAK}"), "no-address-in-log"),
         (LIB, format!("{LOG}{secret}"), "no-secret-in-log"),
         (LIB, compare.to_owned(), "constant-time-compare"),
@@ -125,6 +129,11 @@ fn selftest_check_edit_classes() -> Checked {
         fixture.write(file, &before)?;
         fixture.xtask(&["check-edit", file])?.passes();
     }
+
+    let tested = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {\n        \
+                  assert_eq!(\"1\".parse::<u8>().unwrap(), 1);\n    }\n}\n";
+    fixture.write(LIB, tested)?;
+    fixture.xtask(&["check-edit", LIB])?.passes();
 
     let manifest = "crates/caligo-ffi/Cargo.toml";
     let needs = "[dependencies]\nhelper = { path = \"../helper\" }";

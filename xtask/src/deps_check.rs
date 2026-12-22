@@ -27,6 +27,10 @@ pub fn run(args: &[String]) -> Outcome {
         tables::table(&page, heading, columns)
             .map_err(|error| Failure::Tool(format!("{TABLE}: {error}")))
     };
+    let graph = read(
+        "## Crate graph",
+        &["Crate", "Normal dependencies", "Development dependencies"],
+    )?;
     let locked = read(
         "## Locked crates",
         &["Crate", "Version", "Published", "Locked", "Yanked"],
@@ -41,11 +45,14 @@ pub fn run(args: &[String]) -> Outcome {
     )?;
     let mut findings = Vec::new();
     let mut crates = BTreeSet::new();
+    let mut edges = BTreeSet::new();
     for (manifest, lock) in WORKSPACES {
         let metadata = tools::metadata(&top, manifest)?;
         findings.extend(sources(&top, lock, &metadata, &mut crates)?);
+        edges.extend(members(&metadata).into_iter().flat_map(declared));
         findings.extend(hazmat_features(manifest, lock, &metadata, &hazmat)?);
     }
+    findings.extend(compare_graph(&edges, &graph));
     findings.extend(compare(&crates, &locked));
     findings.extend(locked.iter().flat_map(|row| judge(row, today)));
     findings.extend(policy(&tools::read_toml(&top, POLICY)?, &exceptions, today));
@@ -74,6 +81,44 @@ fn members(metadata: &Value) -> Vec<&Value> {
 fn pair(package: &Value) -> Option<Crate> {
     let field = |key: &str| package.get(key)?.as_str().map(str::to_owned);
     Some((field("name")?, field("version")?))
+}
+
+fn declared(package: &Value) -> BTreeSet<String> {
+    let text = |value: &Value, key: &str| {
+        let text = value.get(key).and_then(Value::as_str);
+        text.unwrap_or("normal").to_owned()
+    };
+    let name = text(package, "name");
+    let wanted = package.get("dependencies").and_then(Value::as_array);
+    let edges = wanted.into_iter().flatten().map(|dependency| {
+        let (kind, to) = (text(dependency, "kind"), text(dependency, "name"));
+        format!("the {kind} dependency {name} -> {to}")
+    });
+    edges.chain([format!("the crate {name}")]).collect()
+}
+
+fn compare_graph(edges: &BTreeSet<String>, rows: &[Vec<String>]) -> Vec<Finding> {
+    let mut listed = BTreeSet::new();
+    for row in rows {
+        let name = cell(row, 0);
+        listed.insert(format!("the crate {name}"));
+        for (kind, column) in [("normal", 1), ("dev", 2)] {
+            let wanted = cell(row, column).split(", ").filter(|to| *to != "none");
+            listed.extend(wanted.map(|to| format!("the {kind} dependency {name} -> {to}")));
+        }
+    }
+    let mut findings = Vec::new();
+    for edge in edges.difference(&listed) {
+        let why = format!("{edge} is not in the frozen crate graph");
+        let fix = "remove it from the manifest; the graph changes only with the plan";
+        findings.push(finding(TABLE, 0, "crate-graph", why, fix));
+    }
+    for edge in listed.difference(edges) {
+        let why = format!("{edge} is in the crate graph and in no manifest");
+        let fix = "restore it in the manifest, or correct the table";
+        findings.push(finding(TABLE, 0, "crate-graph", why, fix));
+    }
+    findings
 }
 
 fn sources(

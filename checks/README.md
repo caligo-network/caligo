@@ -14,14 +14,16 @@ The rules that `scripts/xc xtask check-edit` and `scripts/xc xtask ci` apply, an
 
 ## Clippy
 
-The set is versioned here, so it changes only by a commit. A lint that costs more than it gives is removed with the reason in the commit message.
+The set is versioned here, so it changes only by a commit. It repeats the `[workspace.lints.clippy]` list of `Cargo.toml`, so a crate whose manifest has no `[lints]` table is judged by the same rules. A lint that costs more than it gives is removed with the reason in the commit message.
 
 ```text
 -Dwarnings
 -Dclippy::allow_attributes_without_reason
 -Dclippy::cloned_instead_of_copied
 -Dclippy::cognitive_complexity
+-Dclippy::dbg_macro
 -Dclippy::exit
+-Dclippy::expect_used
 -Dclippy::explicit_iter_loop
 -Dclippy::get_unwrap
 -Dclippy::if_not_else
@@ -29,17 +31,24 @@ The set is versioned here, so it changes only by a commit. A lint that costs mor
 -Dclippy::let_underscore_must_use
 -Dclippy::manual_let_else
 -Dclippy::map_unwrap_or
+-Dclippy::mem_forget
 -Dclippy::needless_continue
 -Dclippy::needless_pass_by_value
+-Dclippy::panic
+-Dclippy::print_stderr
+-Dclippy::print_stdout
 -Dclippy::redundant_clone
 -Dclippy::redundant_closure_for_method_calls
 -Dclippy::semicolon_if_nothing_returned
 -Dclippy::string_slice
+-Dclippy::todo
 -Dclippy::too_many_lines
+-Dclippy::unimplemented
 -Dclippy::uninlined_format_args
 -Dclippy::unnested_or_patterns
 -Dclippy::unreachable
 -Dclippy::unwrap_in_result
+-Dclippy::unwrap_used
 ```
 
 `clippy.toml` lets tests unwrap, expect, panic, print and index. Two limits were measured. A helper function in `tests/*.rs` is exempt only inside a `#[cfg(test)]` module. `as_conversions` and `cast_possible_truncation` have no such key, so tests of `caligo-wire` and `caligo-crypto` use `try_from`.

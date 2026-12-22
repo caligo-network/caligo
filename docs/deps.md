@@ -35,6 +35,31 @@
 | loom | 0.7.3 | Concurrency model checking, tests only |
 | libfuzzer-sys | 0.4.13 | Fuzz harness runtime, fuzz workspace only |
 
+## Crate graph
+
+The direct dependencies that each crate of both workspaces may declare. The graph is frozen: `scripts/xc xtask deps-check` fails when a manifest and this table differ, so a new edge needs a change of the plan and of this table in one reviewed commit. No crate has a build dependency. Only `caligo-crypto` names primitive crates.
+
+| Crate | Normal dependencies | Development dependencies |
+|---|---|---|
+| caligo-crypto | libcrux-ml-kem, libcrux-ml-dsa, libcrux-sha3, curve25519-dalek, ed25519-dalek, aes, aes-gcm, chacha20poly1305, polyval, hkdf, hmac, sha2, getrandom, rand_core, zeroize, subtle | proptest, serde_json |
+| caligo-wire | caligo-crypto | proptest, serde_json |
+| caligo-tls | caligo-crypto, caligo-wire, bytes, rustls, quinn-proto | proptest, serde_json |
+| caligo-io | caligo-tls, quinn-proto, quinn-udp, rustix | proptest |
+| caligo-proto | caligo-crypto, caligo-wire | proptest, serde_json |
+| caligo-netdoc | caligo-crypto, caligo-wire | proptest |
+| caligo-client | caligo-proto, caligo-netdoc, caligo-io, caligo-tls | proptest |
+| caligo-game | caligo-client, caligo-crypto | proptest, serde_json, clatter |
+| caligo-ffi | caligo-client, caligo-game | loom |
+| caligo-trace | tracing, tracing-subscriber | none |
+| caligo-relay | caligo-proto, caligo-netdoc, caligo-io, caligo-tls, caligo-game, caligo-trace | proptest |
+| caligo-dirauth | caligo-netdoc, caligo-io, caligo-tls, caligo-trace | none |
+| caligo-daemon | caligo-client, caligo-trace | proptest |
+| caligo-admit | caligo-game, caligo-client, caligo-trace | none |
+| caligo-sim | caligo-netdoc, serde, toml | none |
+| caligo-perf | caligo-client, caligo-game | none |
+| xtask | serde, serde_json, toml, cbindgen, csbindgen, caligo-netdoc, caligo-crypto | none |
+| caligo-fuzz | libfuzzer-sys, caligo-wire, caligo-proto, caligo-netdoc, caligo-daemon, caligo-tls, caligo-io, caligo-game, caligo-ffi | none |
+
 ## Locked crates
 
 Both lock files together, with each version's publication date from the crates.io index, read 2026-12-22. Every version was at least 7 days old and not yanked. `Locked` is the day the version went into a lock file and `Yanked` is what the index said that day; whoever changes a lock file looks both up again. `scripts/xc xtask deps-check` reads this table.

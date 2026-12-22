@@ -7,6 +7,7 @@ use std::path::Path;
 
 const FREE: &str = "MIT OR Apache-2.0";
 const CRATES_IO_CRATE: &str = "subtle = \"=2.6.1\"";
+const GRAPH: &str = "| a | subtle | none |\n| b | none | none |\n";
 
 fn private_address() -> String {
     ["192", "168", "1", "7"].join(".")
@@ -271,8 +272,25 @@ fn selftest_unsafe_ledger() -> Checked {
         .xtask(&["unsafe-ledger"])?
         .fails_with(&["miri-test-missing"]);
 
-    fixture.write(file, source)?;
     fixture.write("docs/unsafe-ledger.md", &ledger(&row, ""))?;
+    let inside = "pub fn read() { unsafe { b() } }\n#[cfg(CONDITION)]\nmod tests {\n    \
+                  #[test]\n    fn reads() { super::read(); }\n}\n";
+    fixture.write(file, &inside.replace("CONDITION", "test"))?;
+    fixture.xtask(&["unsafe-ledger"])?.passes();
+    fixture.write(file, &inside.replace("CONDITION", "all(test, not(miri))"))?;
+    let hidden = ["miri-cfg", "miri-test-missing"];
+    fixture.xtask(&["unsafe-ledger"])?.fails_with(&hidden);
+    fixture.write(file, &inside.replace("CONDITION", "all(test, loom)"))?;
+    fixture
+        .xtask(&["unsafe-ledger"])?
+        .fails_with(&["miri-test-missing"]);
+    fixture.write(file, "pub fn read() { unsafe { b() } }\n")?;
+    let apart = "crates/caligo-ffi/tests/reads.rs";
+    fixture.write(apart, "#![cfg(not(miri))]\n#[test]\nfn reads() {}\n")?;
+    fixture.xtask(&["unsafe-ledger"])?.fails_with(&hidden);
+    fixture.delete(apart)?;
+
+    fixture.write(file, source)?;
     fixture.write("crates/caligo-wire/src/lib.rs", "fn a() { unsafe {} }\n")?;
     fixture
         .xtask(&["unsafe-ledger"])?
@@ -282,7 +300,8 @@ fn selftest_unsafe_ledger() -> Checked {
 
 fn dependencies(row: &str, exceptions: &str) -> String {
     format!(
-        "## Locked crates\n\n| Crate | Version | Published | Locked | Yanked |\n|---|---|---|---|---|\n{row}\n\
+        "## Crate graph\n\n| Crate | Normal dependencies | Development dependencies |\n|---|---|---|\n{GRAPH}\n\
+         ## Locked crates\n\n| Crate | Version | Published | Locked | Yanked |\n|---|---|---|---|---|\n{row}\n\
          ## Hazmat features\n\n| Crate | Version | Enabled by | Reason |\n|---|---|---|---|\n\n\
          ## Policy exceptions\n\n| Kind | Subject | Expires | Reason |\n|---|---|---|---|\n{exceptions}\n"
     )
@@ -328,12 +347,28 @@ fn selftest_deps_check() -> Checked {
     check(&dependencies(row, ""), "exception-not-recorded")?;
 
     let hazmat = "[features]\nhazmat = []\n";
+    let page_text = dependencies(row, exception);
+    let gone = page_text.replace("| b | none | none |", "| b | none | subtle |");
+    check(&gone, "crate-graph")?;
     fixture.write("odd/Cargo.toml", &package("odd", FREE, hazmat))?;
     fixture.write("odd/src/lib.rs", "")?;
-    let odd = format!("{CRATES_IO_CRATE}\nodd = {{ path = \"odd\", features = [\"hazmat\"] }}");
+    let odd = format!("{CRATES_IO_CRATE}\nodd = {{ path = \"odd\" }}");
     replace(&fixture, "Cargo.toml", CRATES_IO_CRATE, &odd)?;
     fixture.lock("Cargo.toml")?;
-    check(&dependencies(row, exception), "hazmat")
+    check(&page_text, "crate-graph")?;
+    let without_edge = page_text.replace("| a |", "| odd | none | none |\n| a |");
+    check(&without_edge, "crate-graph")?;
+    fixture
+        .xtask(&["deps-check"])?
+        .says("the normal dependency a -> odd");
+    let with_edge = without_edge.replace("| subtle | none |", "| subtle, odd | none |");
+    fixture.write(page, &with_edge)?;
+    fixture.xtask(&["deps-check"])?.passes();
+
+    let asks = "path = \"odd\", features = [\"hazmat\"]";
+    replace(&fixture, "Cargo.toml", "path = \"odd\"", asks)?;
+    fixture.lock("Cargo.toml")?;
+    check(&with_edge, "hazmat")
 }
 
 #[test]

@@ -5,6 +5,8 @@ use std::path::Path;
 
 const LEDGER: &str = "docs/unsafe-ledger.md";
 const CRATE: &str = "crates/caligo-ffi/";
+const SKIPS_MIRI: [&[u8]; 6] = [b"[", b"cfg_attr", b"(", b"miri", b",", b"ignore"];
+const ONLY_TESTS: [&[u8]; 5] = [b"[", b"cfg", b"(", b"test", b")"];
 
 struct Block {
     file: String,
@@ -18,12 +20,21 @@ struct Test {
     line: u32,
     without_miri: bool,
     ignored: bool,
+    conditional: bool,
 }
 
 #[derive(Default)]
 struct Source {
     blocks: Vec<Block>,
     tests: Vec<Test>,
+    conditional_modules: Vec<String>,
+    miri: Vec<(String, u32)>,
+}
+
+#[derive(Default)]
+struct Frame {
+    function: Option<String>,
+    conditional: bool,
 }
 
 struct Audit {
@@ -100,6 +111,11 @@ fn read_all(top: &Path) -> Result<Audit, Failure> {
         &["File", "Function", "Invariant", "Miri test"],
     )?;
     let excluded = read("## Tests Miri does not run", &["File", "Test", "Reason"])?;
+    findings.extend(ours.miri.iter().map(|(file, line)| {
+        let why = "code that depends on miri, so Miri does not run what the tests run";
+        let fix = "put #[cfg_attr(miri, ignore)] on the test and list it in the ledger";
+        finding(file, *line, "miri-cfg", why, fix)
+    }));
     findings.extend(compare_blocks(&ours, &rows));
     findings.extend(compare_tests(&ours, &excluded));
     Ok(Audit {
@@ -144,13 +160,13 @@ fn compare_blocks(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
             findings.push(finding(LEDGER, 0, "ledger-row-empty", why, "state it"));
         }
         let wanted = cell(row, 3).rsplit("::").next().unwrap_or_default();
-        let runs = ours
-            .tests
-            .iter()
-            .any(|test| test.name == wanted && !test.without_miri && !test.ignored);
+        let runs = ours.tests.iter().any(|test| {
+            let skipped = test.without_miri || test.ignored || test.conditional;
+            test.name == wanted && !skipped && !ours.in_conditional_module(&test.file)
+        });
         if !runs {
             let why = format!("the row {place} names no test that Miri runs");
-            let fix = "name a #[test] function of caligo-ffi that Miri does not skip";
+            let fix = "name a #[test] function of caligo-ffi that is not ignored and is under no cfg but cfg(test)";
             findings.push(finding(LEDGER, 0, "miri-test-missing", why, fix));
         }
     }
@@ -189,6 +205,13 @@ fn compare_tests(ours: &Source, rows: &[Vec<String>]) -> Vec<Finding> {
     findings
 }
 
+impl Source {
+    fn in_conditional_module(&self, file: &str) -> bool {
+        file.split(['/', '.'])
+            .any(|part| self.conditional_modules.iter().any(|name| name == part))
+    }
+}
+
 fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
     let code: Vec<(&[u8], &Token)> = tokens
         .iter()
@@ -196,7 +219,7 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
         .map(|token| (token.bytes(source), token))
         .collect();
     let word = |place: usize| code.get(place).map_or(&b""[..], |(bytes, _)| *bytes);
-    let mut frames: Vec<Option<String>> = Vec::new();
+    let mut frames = vec![Frame::default()];
     let mut waiting: Option<String> = None;
     let mut attributes: Vec<Vec<&[u8]>> = Vec::new();
     let mut brackets = 0u32;
@@ -205,8 +228,28 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
         match *bytes {
             b"#" if word(place + 1) == b"[" => {
                 let attribute = attribute(&code, place + 1);
-                place += attribute.len();
+                place += attribute.len() + 1;
+                if attribute.contains(&&b"miri"[..]) && !attribute.starts_with(&SKIPS_MIRI) {
+                    found.miri.push((file.to_owned(), token.line));
+                }
                 attributes.push(attribute);
+            }
+            b"#" if word(place + 1) == b"!" && word(place + 2) == b"[" => {
+                let attribute = attribute(&code, place + 2);
+                place += attribute.len() + 2;
+                if attribute.contains(&&b"miri"[..]) {
+                    found.miri.push((file.to_owned(), token.line));
+                }
+                if let Some(frame) = frames.last_mut() {
+                    frame.conditional |= is_condition(&attribute);
+                }
+            }
+            b"miri" => found.miri.push((file.to_owned(), token.line)),
+            b"mod" if word(place + 2) == b";" => {
+                if conditional(&frames, &attributes) {
+                    let name = String::from_utf8_lossy(word(place + 1)).into_owned();
+                    found.conditional_modules.push(name);
+                }
             }
             b"fn"
                 if code
@@ -222,10 +265,13 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
                         file: file.to_owned(),
                         name: name.clone(),
                         line: token.line,
-                        without_miri: attributes.iter().any(|attribute| skips_miri(attribute)),
+                        without_miri: attributes
+                            .iter()
+                            .any(|attribute| attribute.starts_with(&SKIPS_MIRI)),
                         ignored: attributes
                             .iter()
                             .any(|attribute| attribute.get(1) == Some(&&b"ignore"[..])),
+                        conditional: conditional(&frames, &attributes),
                     });
                 }
                 attributes.clear();
@@ -240,18 +286,22 @@ fn inspect(file: &str, source: &[u8], tokens: &[Token], found: &mut Source) {
             }
             b"{" => {
                 if place > 0 && word(place - 1) == b"unsafe" {
-                    let function = frames.iter().rev().flatten().next();
+                    let function = frames.iter().rev().find_map(|frame| frame.function.clone());
                     found.blocks.push(Block {
                         file: file.to_owned(),
-                        function: function.map_or_else(|| "-".to_owned(), Clone::clone),
+                        function: function.unwrap_or_else(|| "-".to_owned()),
                         line: token.line,
                     });
                 }
-                frames.push(if brackets == 0 { waiting.take() } else { None });
+                frames.push(Frame {
+                    function: if brackets == 0 { waiting.take() } else { None },
+                    conditional: attributes.iter().any(|attribute| is_condition(attribute)),
+                });
                 attributes.clear();
             }
             b"}" => {
                 frames.pop();
+                attributes.clear();
             }
             _ => {}
         }
@@ -275,9 +325,13 @@ fn attribute<'a>(code: &[(&'a [u8], &Token)], from: usize) -> Vec<&'a [u8]> {
         .collect()
 }
 
-fn skips_miri(attribute: &[&[u8]]) -> bool {
-    let has = |word: &[u8]| attribute.contains(&word);
-    has(b"miri") && (has(b"ignore") || has(b"not"))
+fn is_condition(attribute: &[&[u8]]) -> bool {
+    attribute.get(1) == Some(&&b"cfg"[..]) && attribute != ONLY_TESTS
+}
+
+fn conditional(frames: &[Frame], attributes: &[Vec<&[u8]>]) -> bool {
+    frames.iter().any(|frame| frame.conditional)
+        || attributes.iter().any(|attribute| is_condition(attribute))
 }
 
 #[cfg(test)]
@@ -316,21 +370,48 @@ mod tests {
              #[cfg_attr(miri, ignore = \"slow\")] #[test] pub fn b() {}
              #[test] #[ignore] fn c() {}
              #[cfg(test)] fn d() {}
-             #[test] #[cfg(not(miri))] fn e() {}",
+             struct S { #[cfg(windows)] a: u8 }
+             #[cfg(test)] mod f { #[test] fn g() {} }
+             #[cfg(loom)] mod h { mod i { #[test] fn j() {} } mod k; }
+             mod l { #![cfg(windows)] #[test] fn m() {} }
+             #[test] #[cfg(unix)] fn n() {}",
         );
-        let shown: Vec<(&str, bool, bool)> = found
+        let shown: Vec<(&str, bool, bool, bool)> = found
             .tests
             .iter()
-            .map(|test| (test.name.as_str(), test.without_miri, test.ignored))
+            .map(|test| {
+                let name = test.name.as_str();
+                (name, test.without_miri, test.ignored, test.conditional)
+            })
             .collect();
         assert_eq!(
             shown,
             [
-                ("a", false, false),
-                ("b", true, false),
-                ("c", false, true),
-                ("e", true, false)
+                ("a", false, false, false),
+                ("b", true, false, false),
+                ("c", false, true, false),
+                ("g", false, false, false),
+                ("j", false, false, true),
+                ("m", false, false, true),
+                ("n", false, false, true),
             ]
         );
+        assert!(found.miri.is_empty());
+        assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k.rs"));
+        assert!(found.in_conditional_module("crates/caligo-ffi/src/h/k/mod.rs"));
+        assert!(!found.in_conditional_module("crates/caligo-ffi/src/f.rs"));
+    }
+
+    #[test]
+    fn miri_may_only_switch_ignore() {
+        for source in [
+            "#[test] #[cfg(not(miri))] fn a() {}",
+            "#[cfg(all(test, not(miri)))] mod a;",
+            "#![cfg(not(miri))]",
+            "fn a() { if cfg!(miri) { return; } }",
+            "#[cfg_attr(miri, path = \"b.rs\")] mod a;",
+        ] {
+            assert_eq!(read(source).miri.len(), 1, "{source}");
+        }
     }
 }
