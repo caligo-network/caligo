@@ -419,7 +419,7 @@ A stream is one TCP connection through an exit, one name lookup, or one director
 |---|---|---|
 | BEGIN | DATA and END from the start; XOFF and XON once the relay end has sent CONNECTED | CONNECTED, END, XOFF and XON from the start; DATA after its CONNECTED |
 | RESOLVE | END from the start | RESOLVED or END; RESOLVED closes the stream as END does |
-| BEGIN_DIR | END from the start; the rest as `dir.md` says | CONNECTED or END, then as `dir.md` says |
+| BEGIN_DIR | END from the start; DIR_FETCH as `dir.md` says; never XOFF or XON | CONNECTED or END, then as `dir.md` says; never XOFF or XON |
 
 - The relay end sends CONNECTED once. A second one, or DATA from the relay end before it, closes the circuit.
 - The initiator may send DATA before it has CONNECTED. The relay end keeps it, within the window, and passes it on once the connection stands. If it then holds more than the limit below, it sends XOFF, also before CONNECTED, and XON when it has passed enough on.
@@ -488,7 +488,7 @@ The initiator always sends DONE, whatever the cause, so its reason tells the exi
 - A wrong size, status, count or time to live closes the circuit.
 - **No address is malformed.** Whatever the 16 bytes are, they never close the circuit and never spoil the other addresses of the answer. The client gives each address to `special_addr`, drops it if it is refused, and otherwise uses the address that `special_addr` returns.
 
-**XOFF and XON** hold back one stream when its reader is slower than the circuit. Both have no body.
+**XOFF and XON** hold back one stream when its reader is slower than the circuit. Both have no body. They exist only on streams that BEGIN opened. A directory stream needs none, because the size limit of `dir.md` bounds what its reader holds; the rules here do not apply to it.
 - A receiver that holds more than 60,388 bytes (124 × 487) of a stream for its application sends XOFF. When it holds 30,194 or less again it sends XON.
 - After XOFF the sender sends no DATA on that stream until XON. END is still allowed.
 - XOFF and XON alternate, XOFF first. One that comes out of turn closes the circuit.
@@ -670,12 +670,14 @@ A clock that is a few seconds wrong is a fingerprint. No message in Caligo there
 | Field | Whose clock |
 |---|---|
 | Certificate window and timestamp in LINK_AUTH | the relay's |
+| Validity of the TLS certificate, in full hours | the relay's (`link.md`) |
 | Timestamp in NETINFO | the relay's; always 0 from a client or service |
-| Validity times in directory documents | the authorities' (`dir.md`) |
-| Expiry times in registrations and tickets | the studio's `caligo-admit` (`hub.md`) |
+| Time in the signed answers of a meeting relay | the relay's (`hub.md`) |
+| Validity times in directory documents, and valid-after in a selection snapshot, which is copied from one | the authorities' (`dir.md`, `hub.md`) |
+| Expiry times in registrations, tickets, HUB_HOST_CHANGE and HUB_QUERY | the studio's `caligo-admit` (`hub.md`) |
 
 - The rule covers everything a clock can be computed from: a time zone, an uptime, a boot time, a local date, or a random value that contains a time.
-- A client that repeats a time from a signed document, such as the expiry in its ticket, sends the signed bytes unchanged. That is allowed.
+- A client or a host that repeats a time from a signed document, such as the expiry in its ticket or valid-after, sends it unchanged. That is allowed.
 - The time to live in RESOLVED is a duration with two possible values, and an exit sends it.
 - A new message, or a new field, that needs a time gets it from a relay, an authority or a studio.
 
